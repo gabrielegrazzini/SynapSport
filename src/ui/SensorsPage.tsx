@@ -1,49 +1,19 @@
-import { Activity, Camera, Keyboard, Link, Radio, Watch, Waves } from 'lucide-react';
-import type { Profile } from '../core/types';
+import { useState } from 'react';
+import { Link, Radio, Watch, Waves } from 'lucide-react';
 import type { Sensors } from '../modules/sensors/useSensors';
-import { CameraPanel } from './CameraPanel';
 import { PageHeading, Tag } from './shared';
 
-export function SensorsPage({ sensors, profile }: { sensors: Sensors; profile: Profile }) {
+export function SensorsPage({ sensors }: { sensors: Sensors }) {
+  // Segnaposto: il collegamento allo smartwatch non è ancora implementato.
+  const [watchNote, setWatchNote] = useState(false);
   const imu = sensors.imu;
   return (
     <>
       <PageHeading eyebrow="TECNOLOGIA CHE TI SEGUE" title="Connessi al movimento.">
         Un controllo chiaro su sorgenti, simulazione e tracciamento.
       </PageHeading>
-      <div className="sensor-layout">
+      <div className="sensor-layout single">
         <div>
-          <section className="card sensor-card">
-            <div className="card-title">
-              <Activity size={22} />
-              <h2>Come vuoi giocare?</h2>
-            </div>
-            <div className="source-options">
-              <button
-                className={sensors.source === 'manual' ? 'selected' : ''}
-                onClick={() => sensors.setSource('manual')}
-              >
-                <Keyboard size={24} />
-                <strong>Controlli manuali</strong>
-                <span>Mouse, tastiera o pulsanti. Senza webcam.</span>
-              </button>
-              <button
-                className={sensors.source === 'camera' ? 'selected' : ''}
-                onClick={() => {
-                  sensors.setSource('camera');
-                  if (sensors.cameraState !== 'ready') void sensors.camera.start();
-                }}
-              >
-                <Camera size={24} />
-                <strong>Webcam + IMU simulata</strong>
-                <span>Il movimento reale incontra il simulatore.</span>
-              </button>
-            </div>
-            <p className="small-note">
-              Cambiare sorgente durante un turno mette la partita in pausa e richiede una nuova
-              conferma.
-            </p>
-          </section>
           <section className="card sensor-card">
             <div className="card-title">
               <Waves size={22} />
@@ -159,42 +129,21 @@ export function SensorsPage({ sensors, profile }: { sensors: Sensors; profile: P
                 </ul>
               </div>
             </div>
+            <button className="button secondary" onClick={() => setWatchNote(true)}>
+              <Watch size={17} />
+              Collega Samsung smartwatch
+            </button>
+            {watchNote && (
+              <p className="small-note" role="status">
+                Collegamento non ancora disponibile in questo prototipo.
+              </p>
+            )}
             <p className="small-note">
               Questa scheda è statica: non avvia associazioni, non legge dati e non controlla il
               gioco.
             </p>
           </section>
-          <section className="card sensor-card">
-            <h3>Una fusione continua, trasparente.</h3>
-            <p>
-              Campioni ricevuti sullo stesso orologio, controllo della qualità e filtro
-              esponenziale. La mira combina 80% movimento e 20% orientamento IMU; il giroscopio
-              regola la risposta del filtro. Dati assenti, troppo vecchi o non sincronizzati
-              bloccano il tiro.
-            </p>
-            <Tag tone={sensors.frame.valid ? 'green' : 'amber'}>
-              {sensors.frame.valid
-                ? 'Flusso valido'
-                : (sensors.frame.reason ?? 'In attesa dei sensori')}
-            </Tag>
-            <p className="small-note">
-              Il simulatore segue il movimento di riferimento: la fusione è dimostrativa, non una
-              misura indipendente. Il gesto usa la flessione del braccio; l’hardware e la sua
-              calibrazione andranno validati con utenti reali.
-            </p>
-          </section>
         </div>
-        <aside>
-          <CameraPanel sensors={sensors} profile={profile} />
-          <section className="card sensor-card">
-            <h3>Il dispositivo previsto</h3>
-            <p>Seeed XIAO nRF52840 Sense, IMU a 6 assi, motore vibrante e batteria.</p>
-            <p className="muted">
-              L’interfaccia software è pronta per un adattatore BLE. Firmware, UUID e protocollo del
-              dispositivo reale restano da concordare e verificare.
-            </p>
-          </section>
-        </aside>
       </div>
     </>
   );

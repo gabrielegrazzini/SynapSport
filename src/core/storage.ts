@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { LocalData } from './types';
 import { defaultPreferences } from '../modules/profiles/profiles';
-import { demoQuiz, questionSchema } from '../modules/quiz/quiz';
+import { bundledQuizzes, demoQuiz, questionSchema } from '../modules/quiz/quiz';
 
 export const STORAGE_KEY = 'synapsport.local.v1';
 const calibration = z
@@ -15,6 +15,7 @@ const calibration = z
   .refine((c) => c.xMax - c.xMin >= 0.025 && c.yMax - c.yMin >= 0.025);
 const preferencesSchema = z.object({
   arm: z.enum(['left', 'right']),
+  camera: z.boolean().default(false),
   seated: z.boolean(),
   releaseMode: z.enum(['button', 'gesture', 'dwell']),
   sensitivity: z.number().min(0.5).max(3),
@@ -28,6 +29,18 @@ const preferencesSchema = z.object({
   sound: z.boolean(),
   speech: z.boolean(),
   simplified: z.boolean(),
+  // Profili salvati prima della corsa: valore predefinito, nessuna migrazione distruttiva.
+  // Il vecchio valore predefinito (12 s) diventa il nuovo (6 s): la corsa è stata resa più veloce.
+  runnerSeconds: z
+    .number()
+    .min(3)
+    .max(30)
+    .default(6)
+    .transform((s) => (s === 12 ? 6 : s)),
+  games: z
+    .array(z.enum(['archery', 'runner']))
+    .min(1)
+    .default(['archery', 'runner']),
   calibration: calibration.nullable(),
 });
 const profileSchema = z.object({
@@ -49,12 +62,22 @@ const storedQuestion = questionSchema.extend({
 const matchSchema = z
   .object({
     id: z.string(),
+    mode: z.enum(['archery', 'runner', 'random']).default('archery'),
     teams: z.array(teamSchema).min(1),
     turns: z
-      .array(z.object({ teamId: z.string(), playerId: z.string(), questionId: z.string() }))
+      .array(
+        z.object({
+          teamId: z.string(),
+          playerId: z.string(),
+          questionId: z.string(),
+          game: z.enum(['archery', 'runner']).optional(),
+        }),
+      )
       .min(1),
     questions: z.array(storedQuestion).min(1),
     turnIndex: z.number().int().min(0),
+    questionCursor: z.number().int().min(0).default(0),
+    streak: z.number().int().min(0).default(0),
     phase: z.enum(['preparation', 'playing', 'paused', 'feedback', 'finished']),
     scores: z.record(z.string(), z.number()),
     lastResult: z
@@ -107,7 +130,7 @@ export function initialData(): LocalData {
     profiles: ['Sofia', 'Luca', 'Emma', 'Tommaso'].map((name, i) => ({
       id: `player-${i}`,
       name,
-      color: ['#366a54', '#346ca2', '#a44e26', '#7654a0'][i],
+      color: ['#e53935', '#3949ab', '#43a047', '#8e24aa'][i],
       preferences: defaultPreferences(),
     })),
     groups: [
@@ -117,7 +140,7 @@ export function initialData(): LocalData {
         profileIds: ['player-0', 'player-1', 'player-2', 'player-3'],
       },
     ],
-    quizzes: [demoQuiz()],
+    quizzes: [demoQuiz(), ...bundledQuizzes()],
     history: [],
     match: null,
   };

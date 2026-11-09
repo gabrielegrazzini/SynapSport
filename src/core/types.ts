@@ -8,6 +8,8 @@ export type Calibration = {
 };
 export type Preferences = {
   arm: 'left' | 'right';
+  /** Gioca con la webcam: il turno di questa persona accende la webcam, altrimenti controlli manuali. */
+  camera: boolean;
   seated: boolean;
   releaseMode: 'button' | 'gesture' | 'dwell';
   sensitivity: number;
@@ -21,6 +23,10 @@ export type Preferences = {
   sound: boolean;
   speech: boolean;
   simplified: boolean;
+  /** Corsa al bivio: secondi per arrivare alla porta. Lunghi per default, nessuna gara di velocità. */
+  runnerSeconds: number;
+  /** Minigiochi a cui la persona può giocare: il gioco di ogni turno è scelto tra questi. */
+  games: GameMode[];
   calibration: Calibration | null;
 };
 export type Profile = { id: string; name: string; color: string; preferences: Preferences };
@@ -37,15 +43,30 @@ export type Question = {
 export type Quiz = { id: string; title: string; questions: Question[] };
 export type Team = { id: string; name: string; color: string; playerIds: string[] };
 export type PairHistory = { id: string; playedAt: string; teams: string[][] };
-export type Turn = { teamId: string; playerId: string; questionId: string };
+/** `game` manca solo nelle partite salvate prima della scelta casuale del gioco. */
+export type Turn = { teamId: string; playerId: string; questionId: string; game?: GameMode };
+export type GameMode = 'archery' | 'runner';
+export const GAME_MODES: GameMode[] = ['archery', 'runner'];
+export const GAME_NAMES: Record<GameMode, string> = {
+  archery: 'Tiro con l’arco',
+  runner: 'Corsa al bivio',
+};
+/** Gioco della partita: uno fisso, oppure `random` = scelto a ogni turno. */
+export type MatchMode = GameMode | 'random';
 export type MatchPhase = 'preparation' | 'playing' | 'paused' | 'feedback' | 'finished';
 export type ShotResult = { answer: boolean | null; correct: boolean; points: number };
 export type Match = {
   id: string;
+  /** Minigioco della partita. Le partite salvate prima della corsa sono 'archery'. */
+  mode: MatchMode;
   teams: Team[];
   turns: Turn[];
   questions: Question[];
   turnIndex: number;
+  /** Corsa: indice globale della prossima domanda, avanza a ogni porta. */
+  questionCursor: number;
+  /** Corsa: porte superate dal giocatore di turno. */
+  streak: number;
   phase: MatchPhase;
   scores: Record<string, number>;
   lastResult: ShotResult | null;
@@ -61,4 +82,14 @@ export type LocalData = {
 };
 export const uid = () => crypto.randomUUID();
 export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+/** Colori dei profili: l'arcobaleno, in tinte abbastanza piene da distinguersi bene. */
+export const RAINBOW: { name: string; color: string }[] = [
+  { name: 'Rosso', color: '#e53935' },
+  { name: 'Arancione', color: '#fb8c00' },
+  { name: 'Giallo', color: '#fdd835' },
+  { name: 'Verde', color: '#43a047' },
+  { name: 'Azzurro', color: '#039be5' },
+  { name: 'Blu', color: '#3949ab' },
+  { name: 'Viola', color: '#8e24aa' },
+];
 export const TEAM_COLORS = ['#285c49', '#346ca2', '#a44e26', '#7654a0', '#a62f60', '#64712b'];

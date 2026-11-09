@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Question, Quiz } from '../../core/types';
 import { uid } from '../../core/types';
+import ingleseFrutti from '../../content/inglese-frutti.json';
+import primaGuerraMondiale from '../../content/prima-guerra-mondiale.json';
 
 const versionSchema = z.object({
   text: z.string().trim().min(1).max(1500),
@@ -159,4 +161,27 @@ export function demoQuiz(): Quiz {
       explanation,
     })),
   };
+}
+
+/**
+ * Materiali già pronti, in `src/content/`: stesso formato JSON dell'importazione. Sono contenuti
+ * rivisti dal gruppo, quindi entrano approvati come il quiz dimostrativo.
+ */
+export function bundledQuizzes(): Quiz[] {
+  return [
+    { id: 'inglese-frutti', file: ingleseFrutti },
+    { id: 'prima-guerra-mondiale', file: primaGuerraMondiale },
+  ].map(({ id, file }) => {
+    const data = quizFileSchema.parse(file);
+    return {
+      id,
+      title: data.title,
+      questions: data.questions.map((q) => ({
+        ...q,
+        id: `${id}-${q.id}`,
+        standard: { text: q.standard.text, approved: true },
+        simplified: q.simplified ? { text: q.simplified.text, approved: true } : undefined,
+      })),
+    };
+  });
 }

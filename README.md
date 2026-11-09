@@ -8,6 +8,22 @@ Prima versione locale di una web app inclusiva: un quiz Vero/Falso diventa un ti
 
 Requisiti: **Node.js 22.12+ (consigliato 24 LTS)**, npm e `curl`. Nessun server applicativo, database, account o chiave API.
 
+### Avvio rapido sul proprio computer
+
+1. Installa Node.js 22.12 o successivo da nodejs.org (con npm incluso).
+2. Apri il Terminale nella cartella del progetto (per esempio `cd ~/Desktop/SynapSport`).
+3. Installa le dipendenze, solo la prima volta o dopo una modifica a `package.json`:
+   ```sh
+   npm install
+   ```
+4. Avvia l’app:
+   ```sh
+   npm run dev
+   ```
+5. Apri nel browser l’indirizzo che compare nel Terminale, di solito **http://localhost:5173**. Le modifiche ai file si vedono subito; per fermare il server premi Ctrl+C.
+
+Nell’ambiente cloud gli stessi passaggi sono:
+
 ```sh
 cd /workspace/SynapSport
 npm ci --cache /tmp/synapsport-npm-cache
@@ -29,15 +45,47 @@ I test browser usano `/usr/bin/chromium` nell’ambiente cloud. Su un altro PC i
 
 Risultati e limiti delle prove eseguite: [docs/validation.md](docs/validation.md).
 
-## Una prima partita
+## Struttura dell’app
 
-1. **Prova come ospite** sul Campo di gioco per una partita dimostrativa di quattro domande. L’ospite è temporaneo: non viene aggiunto ai profili.
-2. Premi **Sono pronto**. I movimenti durante preparazione e passaggio sono ignorati.
-3. Usa **Mira VERO / Mira FALSO**, oppure muovi il mouse nel campo. Premi **Scocca la freccia**. Con il campo attivo sono disponibili frecce della tastiera e spazio. Su schermi touch usa i pulsanti.
-4. Leggi il feedback e passa al turno successivo. Ogni risposta corretta assegna **10 punti alla squadra**, mai a una persona. Non conta la velocità.
-5. Per giocare in gruppo, crea/modifica i profili, aggiungili a un gruppo e apri **Squadre e turni**. Seleziona i presenti, genera le squadre, eventualmente sposta i membri e scegli i turni per squadra. Le opportunità sono uguali tra squadre; i membri ruotano all’interno della propria.
+Il menu laterale ha tre voci:
+
+- **Home**: “Siete pronti a giocare?” con **Avvia una partita**, le scorciatoie a Materiali, Profili e Dispositivo e “Riprendi da dove eri rimasto”. L’illustrazione si carica da `public/brand/bambino.png` (PNG con sfondo trasparente); se il file manca il riquadro resta senza immagine.
+- **Impostazioni**: una sola pagina con le sezioni una sotto l’altra. **Profili**: ogni persona è un cerchio del suo colore (sette colori dell’arcobaleno) con il nome; un clic apre la personalizzazione (preferenze, giochi permessi, calibrazione, eliminazione). **Sensori e dispositivi**: webcam e SynapBand simulato. In fondo, **Cancella tutti i dati locali**. I gruppi non si usano più.
+- **Quiz e materiali → Materiali**: l’elenco degli argomenti e il pulsante **Aggiungi**. Si sceglie **Importa JSON**, **Carica PDF** o **Incolla testo** e si preme **✨ Genera**; le domande si rivedono **una alla volta** (testo, versione semplice facoltativa, Vero/Falso, spiegazione) con Indietro e Avanti, e l’ultimo passo è **Accetta e salva**. Toccando un argomento lo si riapre o lo si elimina. “✨ Genera” da PDF e testo usa un **generatore locale semplice** (`src/modules/quiz/generate.ts`): trasforma le frasi del materiale in domande Vero/Falso, senza servizi esterni. Resta disponibile “Scarica prompt per un’IA esterna”.
+- **Gioca**: si separa dal resto. Il menu sparisce e restano solo i pulsanti **Home**, **Pausa** e **Riavvia** in alto.
+
+## Una partita
+
+1. **Gioca → Chi gioca oggi?** Tocca i riquadri delle persone presenti, una a una. Per una prova senza profili ci sono **Prova come ospite** e **Prova la corsa**.
+2. **Le squadre** sono sempre casuali e vengono solo presentate: una squadra per una persona, due fino a otto persone, tre oltre.
+3. **Argomento e turni**: scegli il quiz e i turni per squadra, poi **Inizia partita**. Parte il conto alla rovescia 3, 2, 1 e viene annunciato il primo gioco.
+4. A ogni turno il **gioco è scelto a caso** tra quelli permessi nel profilo di chi gioca (Profili → I giochi). Chi può fare un solo gioco riceve sempre quello.
+5. Durante la partita si vede **solo il gioco**. Al cambio di turno compare **“Alza la mano se sei pronto”**: con la webcam basta alzare la mano per 1,2 secondi, altrimenti c’è il pulsante **Sono pronto**. I movimenti durante il passaggio sono ignorati.
+6. Ogni risposta corretta assegna **10 punti alla squadra**, mai a una persona. I **punteggi si vedono solo alla fine**.
+7. **Pausa** sospende il turno; **Riavvia** ricomincia con le stesse squadre e domande, punti a zero; **Home** sospende la partita e torna al menu. Dopo una ricarica la partita si riprende da Gioca con **Riprendi la partita**.
+
+Webcam, calibrazione e SynapBand si preparano prima, in Impostazioni: durante la partita la webcam lavora senza mostrare l’anteprima.
+
+## Corsa al bivio
+
+Un secondo minigioco in stile arcade con le stesse domande approvate. Il corridore avanza verso una porta divisa in **VERO** (corsia sinistra) e **FALSO** (corsia destra). Si cambia corsia spostando il polso a sinistra o a destra (webcam), con frecce/mouse o con i pulsanti **Corsia VERO / Corsia FALSO**. Vale la corsia in cui ci si trova quando il corridore arriva al bivio.
+
+- **Tempo per scegliere**: per ogni porta il corridore impiega i secondi indicati nel profilo (“Corsa al bivio: secondi per arrivare alla porta”, 3–30, predefinito 6; i profili salvati con il vecchio valore di 12 passano a 6). Se al bivio non è stata scelta una corsia, il corridore si ferma e aspetta: non esiste una risposta automatica per tempo scaduto. Il timer della domanda del tiro con l’arco non si applica.
+- **Regola**: ogni porta giusta vale 10 punti **alla squadra** e la corsa continua con una nuova domanda. Alla prima porta sbagliata la corsa finisce e tocca al giocatore successivo. Una corsa termina anche al **traguardo** (massimo 10 porte, o il numero di domande del quiz se minore), così nessuno resta in campo all’infinito e nessuna domanda si ripete nella stessa corsa.
+- Il numero scelto in “Turni per squadra” diventa il numero di **corse** per squadra: le opportunità restano uguali tra squadre.
+- Pause, disconnessioni, cambio di sorgente e ricarica della pagina fermano la porta dove si trova. Con “Animazioni ridotte” lo scenario non scorre e la porta avanza a scatti.
+- **Grafica 3D** (Three.js, WebGL): pista con camera alle spalle del corridore, alberi low-poly, bandierine, porta con cartelli VERO/FALSO, coriandoli alla porta superata, inciampo quando si sbaglia ed esultanza al traguardo. Il corridore è costruito nel codice con forme semplici e indossa il colore del profilo. Three.js viene caricato solo quando si gioca alla corsa.
+- Con **“Animazioni ridotte”**, se il browser non supporta WebGL o se il contesto grafico si interrompe, la corsa usa il campo vettoriale 2.5D, con le stesse regole e gli stessi controlli. Il campo 2.5D compare anche per un istante durante il caricamento del 3D.
+- La domanda è mostrata in un riquadro in alto sulla pista, con lettura vocale e contatore delle porte.
 
 I quattro profili iniziali sono esempi modificabili. Le domande dimostrative sono già approvate. Lo storico delle ultime 100 partite **completate** aiuta a ridurre gli abbinamenti ripetuti, senza garantire una composizione nuova se non è possibile.
+
+## Webcam: come farla funzionare
+
+1. Usa **Chrome** (o Edge) e apri l’app da **http://localhost:5173**: la webcam funziona solo su localhost o HTTPS.
+2. In **Gioca → Argomento e turni**, nel riquadro **La webcam**, premi **Attiva webcam** e consenti l’accesso quando il browser lo chiede. Lo stesso pulsante c’è in Impostazioni → Sensori e dispositivi.
+3. Mettiti a **1–2 metri**, con spalla, gomito e polso del braccio scelto nel profilo ben inquadrati e con buona luce davanti (non in controluce). Il riquadro dice “Ti vedo” quando il tracciamento è valido.
+4. Se il browser aveva negato il permesso: icona della videocamera nella barra degli indirizzi → Consenti → ricarica la pagina. Su Mac controlla anche Impostazioni di Sistema → Privacy e sicurezza → Fotocamera → Chrome.
 
 ## Webcam, movimento e simulazione
 
@@ -91,6 +139,7 @@ src/
     teams/              generazione, storico abbinamenti, spostamenti
     turns/              macchina a stati, rotazione, regole e punteggi
     games/archery.ts    bersagli e geometria; nessuna dipendenza da quiz/sensori
+    games/runner.ts     corsie, tempo al bivio e prospettiva della corsa
     quiz/               schema, approvazioni, prompt, estrazione PDF
     sensors/            contratti, simulatore, acquisizione webcam, hook di composizione
     gestures/           calibrazione, filtro/fusione e riconoscitore di rilascio
@@ -107,12 +156,14 @@ La memoria è **locale a browser, origine e dispositivo**: un altro utente dello
 
 ## Stato reale e limiti
 
-Funzionano: partita manuale completa, bersagli e animazione, quiz, revisione, PDF/prompt, profili/gruppi locali, squadre e turni, calibrazione, webcam con inferenza locale, fusione dimostrativa, riconoscimento base del gesto, pausa e ripresa. I test automatizzati coprono il flusso principale, i blocchi di sicurezza e i contratti.
+Funzionano: partita manuale completa, bersagli e animazione, corsa al bivio, quiz, revisione, PDF/prompt, profili/gruppi locali, procedura guidata di Gioca con squadre casuali e gioco casuale per turno, calibrazione, webcam con inferenza locale, fusione dimostrativa, riconoscimento base del gesto, pausa e ripresa. I test automatizzati coprono il flusso principale, i blocchi di sicurezza e i contratti.
 
 **Da realizzare/verificare con l’hardware:** firmware XIAO, servizio BLE, UUID, notifiche IMU, orientamento inerziale, invio fisico di vibrazioni, riallineamento dell’orologio del dispositivo e calibrazione del montaggio. `BandTransport` è il punto di sostituzione; non è incluso un adattatore BLE reale e non viene mostrato un finto collegamento hardware.
 
 **Da validare con persone reali:** riconoscimento di movimento in differenti illuminazioni, angoli, posture e ampiezze, soglie del gesto, precisione della fusione e accessibilità motoria. La verifica tecnica con video di prova non equivale a una prova dal vivo. Nessuna pretesa di validazione clinica.
 
-Non inclusi: OCR, generazione AI automatica, risposta multipla, altri minigiochi, sincronizzazione cloud, autenticazione e ottimizzazione specifica smartphone/hardware mobile. La UI è responsive e ha controlli touch alternativi.
+Non inclusi: OCR, generazione AI automatica, risposta multipla, ulteriori minigiochi oltre a tiro con l’arco e corsa al bivio, sincronizzazione cloud, autenticazione e ottimizzazione specifica smartphone/hardware mobile. La UI è responsive e ha controlli touch alternativi.
+
+**Font:** Nunito Sans **Black** (900) per i titoli e **SemiBold** (600) per il testo, serviti in locale da `@fontsource/nunito-sans`. Per usare il Nunito “classico” al posto del Nunito Sans: `npm install @fontsource/nunito` e cambiare gli import in `src/main.tsx` e il nome del font in `src/play.css`.
 
 **Identità visiva:** lo stile riprende i mockup caricati di confezione, opuscolo e biglietto, insieme al contesto dei PDF `SynapSport_idee.pdf` e `SynapSport_AIoT.pdf`: blu notte, azzurro, giallo, verde e corallo, pannelli pastello e motivi agli angoli. Il logo è una ricostruzione SVG dai riferimenti visivi, sostituibile con il file vettoriale originale quando disponibile. Il font Nunito Sans è distribuito localmente con l’app. Palette, asset e criteri sono descritti in [docs/visual-identity.md](docs/visual-identity.md).

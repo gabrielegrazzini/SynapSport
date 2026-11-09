@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bundledQuizzes,
   createQuizPrompt,
   demoQuiz,
   editQuestion,
@@ -74,5 +75,16 @@ describe('quiz e approvazioni', () => {
     expect(prompt).toContain('<<<MATERIALI>>>\nIl Sole è una stella.');
     expect(prompt).toContain('simplified');
     expect(prompt).toContain('revisione umana');
+  });
+  it('i materiali già pronti sono validi, approvati e giocabili', () => {
+    const quizzes = bundledQuizzes();
+    expect(quizzes.map((q) => q.title)).toEqual(['Inglese: la frutta', 'La Prima guerra mondiale']);
+    for (const quiz of quizzes) {
+      expect(playableQuestions(quiz)).toHaveLength(quiz.questions.length);
+      expect(new Set(quiz.questions.map((q) => q.id)).size).toBe(quiz.questions.length);
+      const truths = quiz.questions.filter((q) => q.correct).length;
+      // Risposte vere e false bilanciate.
+      expect(Math.abs(truths * 2 - quiz.questions.length)).toBeLessThanOrEqual(2);
+    }
   });
 });

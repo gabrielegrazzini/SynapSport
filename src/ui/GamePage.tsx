@@ -3,28 +3,37 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
-  ChevronRight,
   Crosshair,
-  Flag,
-  Hand,
+  Footprints,
   MoveUpRight,
   Pause,
   Play,
-  RotateCcw,
-  ShieldCheck,
   Sparkles,
   Timer,
   Volume2,
-  Waves,
 } from 'lucide-react';
-import { clamp, type Match, type Point, type Profile, type Team } from '../core/types';
+import {
+  clamp,
+  GAME_NAMES,
+  type GameMode,
+  type Match,
+  type Point,
+  type Profile,
+} from '../core/types';
 import { hitTest, TARGETS } from '../modules/games/archery';
+import { gateProgress, laneAtGate, laneFromAim, LANES, type Lane } from '../modules/games/runner';
 import { ReleaseGesture } from '../modules/gestures/fusion';
 import { questionText } from '../modules/quiz/quiz';
 import type { Sensors } from '../modules/sensors/useSensors';
-import { defaultRules, type MatchAction } from '../modules/turns/match';
+import {
+  currentQuestion,
+  defaultRules,
+  runnerGateLimit,
+  turnGame,
+  type MatchAction,
+} from '../modules/turns/match';
 import { ArcheryField } from './ArcheryField';
-import { CameraPanel } from './CameraPanel';
+import { RunnerField } from './RunnerField';
 import { Results } from './Results';
 import { PageHeading, Tag } from './shared';
 
@@ -32,11 +41,13 @@ type Props = {
   match: Match | null;
   profile: Profile;
   sensors: Sensors;
+  readyAllowed: boolean;
   onPrepare: () => void;
-  onGuest: () => void;
+  onGuest: (mode: GameMode) => void;
   onAction: (action: MatchAction) => void;
-  onCalibrate: () => void;
 };
+/** Tempo per leggere l'esito prima che compaia il prossimo giocatore. */
+const FEEDBACK_MS = 5000;
 function speak(text: string): string | null {
   if (!('speechSynthesis' in window))
     return 'La lettura vocale non è supportata da questo browser.';
@@ -73,21 +84,19 @@ export function GamePage({
   match,
   profile,
   sensors,
+  readyAllowed,
   onPrepare,
   onGuest,
   onAction,
-  onCalibrate,
 }: Props) {
   const prefs = profile.preferences;
   const playing = match?.phase === 'playing';
-  const turn = match?.turns[match.turnIndex];
-  const team = match?.teams.find((t) => t.id === turn?.teamId);
-  const question = match?.questions.find((q) => q.id === turn?.questionId);
+  const question = match ? currentQuestion(match) : undefined;
+  const runner = !!match && turnGame(match) === 'runner';
   const [shot, setShot] = useState<{ point: Point; id: number } | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(prefs.timerSeconds);
   const [dwellProgress, setDwellProgress] = useState(0);
-  const [readyGesture, setReadyGesture] = useState(false);
   const readySince = useRef<number | null>(null);
   const gesture = useRef(new ReleaseGesture());
   const dwell = useRef<{ answer: boolean; since: number; point: Point } | null>(null);
@@ -95,6 +104,10 @@ export function GamePage({
   ref.current = { sensors, match, onAction, prefs };
   const previousSource = useRef(sensors.source);
   const previousPrefs = useRef(prefs);
+
+  const [lane, setLane] = useState<Lane>(null);
+  const [progress, setProgress] = useState(0);
+  const elapsed = useRef(0);
 
   const aim = useCallback((point: Point) => {
     const { sensors: s, prefs: p } = ref.current;
@@ -114,7 +127,6 @@ export function GamePage({
     setShot(null);
     setRemaining(prefs.timerSeconds);
     setSpeechError(null);
-    setReadyGesture(false);
     return () => {
       if ('speechSynthesis' in window) speechSynthesis.cancel();
     };
@@ -144,9 +156,13 @@ export function GamePage({
   }, [sensors.source, prefs, playing, onAction]);
   useEffect(() => {
     const frame = sensors.frame;
-    if (gesture.current.update(frame, prefs, !!playing) && prefs.releaseMode === 'gesture')
+    // Nella corsa la risposta è la corsia al bivio: rilascio a gesto e mira stabile non servono.
+    if (
+      gesture.current.update(frame, prefs, !!playing && !runner) &&
+      prefs.releaseMode === 'gesture'
+    )
       release();
-    if (!playing || !frame.valid || prefs.releaseMode !== 'dwell') {
+    if (runner || !playing || !frame.valid || prefs.releaseMode !== 'dwell') {
       dwell.current = null;
       setDwellProgress(0);
       return;
@@ -169,34 +185,92 @@ export function GamePage({
       dwell.current = null;
       release();
     }
-  }, [sensors.frame, prefs, playing, release]);
+  }, [sensors.frame, prefs, playing, runner, release]);
   useEffect(() => {
     const sample = sensors.primary.current;
+    const cameraRaised = sample?.source === 'camera' && sample.raised;
+    const bandRaised = sensors.bandConnected && (sensors.imu?.orientation.pitch ?? 0) >= 18;
     if (
-      !readyGesture ||
+      !readyAllowed ||
       (match?.phase !== 'preparation' && match?.phase !== 'paused') ||
       !sensors.frame.valid ||
-      !sample?.raised ||
-      sample.source !== 'camera'
+      (!cameraRaised && !bandRaised)
     ) {
       readySince.current = null;
       return;
     }
     readySince.current ??= performance.now();
-    if (performance.now() - readySince.current > 1200) {
-      setReadyGesture(false);
+    if (performance.now() - readySince.current > 900) {
       onAction({ type: 'confirm', safe: true });
     }
-  }, [sensors.frame, match?.phase, readyGesture, sensors.primary, onAction]);
+  }, [
+    readyAllowed,
+    sensors.frame,
+    sensors.imu,
+    sensors.bandConnected,
+    match?.phase,
+    sensors.primary,
+    onAction,
+  ]);
+  // Corsa al bivio: ogni porta riparte dall'orizzonte. Il tempo scorre solo a turno attivo e
+  // con tracciamento valido; in pausa la porta resta ferma dov'era.
   useEffect(() => {
-    if (!playing || !prefs.timer) return;
+    elapsed.current = 0;
+    setProgress(0);
+  }, [match?.id, match?.turnIndex, match?.questionCursor]);
+  useEffect(() => {
+    if (!runner || !playing) return;
+    let id = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const { sensors: s, prefs: p } = ref.current;
+      if (s.frame.valid && s.bandConnected) elapsed.current += Math.min(100, now - last);
+      last = now;
+      setProgress(gateProgress(elapsed.current, p.runnerSeconds));
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [runner, playing]);
+  useEffect(() => {
+    if (!runner) return;
+    if (!sensors.frame.valid) return;
+    setLane((current) => laneFromAim(sensors.frame.x, current));
+  }, [runner, sensors.frame]);
+  useEffect(() => {
+    if (!runner || !playing || !match) return;
+    const choice = laneAtGate(progress, lane);
+    if (choice === undefined) return;
+    onAction({ type: 'answer', answer: choice, safe: true, cursor: match.questionCursor });
+  }, [runner, playing, progress, lane, match, onAction]);
+  const passKey =
+    runner && playing && match.lastResult?.correct && match.streak > 0
+      ? match.questionCursor
+      : null;
+  const announcedPass = useRef<string | null>(null);
+  useEffect(() => {
+    // Una sola volta per porta, anche se la partita va in pausa e riprende.
+    const key = passKey === null ? null : `${match?.id}-${passKey}`;
+    if (key === null || key === announcedPass.current) return;
+    announcedPass.current = key;
+    ref.current.sensors.vibrate('correct');
+    if (ref.current.prefs.sound) {
+      try {
+        playTone(true);
+      } catch {
+        /* audio is optional */
+      }
+    }
+  }, [passKey, match?.id]);
+  useEffect(() => {
+    if (!playing || !prefs.timer || runner) return;
     const timer = setInterval(() => setRemaining((r) => Math.max(0, r - 1)), 1000);
     return () => clearInterval(timer);
-  }, [playing, prefs.timer]);
+  }, [playing, prefs.timer, runner]);
   useEffect(() => {
-    if (playing && prefs.timer && remaining === 0)
+    if (playing && prefs.timer && !runner && remaining === 0)
       onAction({ type: 'answer', answer: null, safe: true });
-  }, [remaining, playing, prefs.timer, onAction]);
+  }, [remaining, playing, prefs.timer, runner, onAction]);
   useEffect(() => {
     if (playing && prefs.speech && question)
       setSpeechError(speak(`${questionText(question, prefs.simplified)}. Vero o falso?`));
@@ -213,83 +287,255 @@ export function GamePage({
       }
     }
   }, [match?.phase, match?.lastResult, prefs.sound]);
+  useEffect(() => {
+    if (match?.phase !== 'feedback') return;
+    const timer = window.setTimeout(() => onAction({ type: 'next' }), FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [match?.phase, match?.id, match?.turnIndex, match?.questionCursor, onAction]);
 
   if (match?.phase === 'finished') return <Results match={match} onNew={onPrepare} />;
   const text = question
     ? questionText(question, prefs.simplified)
     : 'Le piante usano la luce del Sole per nutrirsi.';
-  const recentVibration =
-    sensors.vibration && sensors.frame.timestamp - sensors.vibration.time < 2500;
   return (
     <>
-      <PageHeading
-        eyebrow="IMPARARE IN MOVIMENTO. INSIEME."
-        title={match ? 'Un bersaglio, una scoperta.' : 'Il movimento incontra la scoperta.'}
-        action={
-          <button className="button secondary" onClick={onPrepare}>
-            Prepara partita
-            <ArrowUpRight size={17} />
-          </button>
-        }
-      >
-        {match
-          ? 'Prenditi il tuo tempo. Qui conta partecipare.'
-          : 'Un gioco di squadra, al ritmo di ognuno. Pronti a fare centro?'}
-      </PageHeading>
+      {!match && (
+        <PageHeading
+          eyebrow="IMPARARE IN MOVIMENTO. INSIEME."
+          title={
+            runner
+              ? 'Una corsia, una scoperta.'
+              : match
+                ? 'Un bersaglio, una scoperta.'
+                : 'Il movimento incontra la scoperta.'
+          }
+          action={
+            !match && (
+              <button className="button secondary" onClick={onPrepare}>
+                Prepara partita
+                <ArrowUpRight size={17} />
+              </button>
+            )
+          }
+        >
+          {match
+            ? 'Prenditi il tuo tempo. Qui conta partecipare.'
+            : 'Un gioco di squadra, al ritmo di ognuno. Pronti a fare centro?'}
+        </PageHeading>
+      )}
       <div className="game-layout">
         <div className="game-main">
           <section className="card game-card">
             <div className="game-topline">
               <span className="game-icon">
-                <MoveUpRight size={20} />
+                {runner ? <Footprints size={20} /> : <MoveUpRight size={20} />}
               </span>
               <div>
-                <h2>Tiro con l’arco</h2>
-                <span>Muoviti, scegli, fai centro.</span>
+                <h2>{runner ? 'Corsa al bivio' : 'Tiro con l’arco'}</h2>
+                <span>
+                  {runner
+                    ? 'Scegli la corsia giusta e continua a correre.'
+                    : 'Muoviti, scegli, fai centro.'}
+                </span>
               </div>
               <Tag tone="muted">
-                {match ? `Turno ${match.turnIndex + 1} di ${match.turns.length}` : 'Minigioco 01'}
+                {match
+                  ? `${runner ? 'Corsa' : 'Turno'} ${match.turnIndex + 1} di ${match.turns.length}`
+                  : 'Minigioco 01'}
               </Tag>
             </div>
-            <div className="question-box">
-              <div className="question-label">
-                <span>LA DOMANDA</span>
-                {prefs.timer && playing ? (
-                  <span className="timer">
-                    <Timer size={14} />
-                    {remaining} s
-                  </span>
-                ) : (
-                  <span>Senza fretta</span>
+            {!runner && (
+              <div className="question-box">
+                <div className="question-label">
+                  <span>LA DOMANDA</span>
+                  {prefs.timer && playing && !runner ? (
+                    <span className="timer">
+                      <Timer size={14} />
+                      {remaining} s
+                    </span>
+                  ) : (
+                    <span>Senza fretta</span>
+                  )}
+                </div>
+                <div className="question-line">
+                  <h2>{text}</h2>
+                  <button
+                    className="icon-button"
+                    aria-label="Leggi domanda e risposte"
+                    onClick={() => setSpeechError(speak(`${text}. Risposte: vero, falso.`))}
+                  >
+                    <Volume2 size={21} />
+                  </button>
+                </div>
+                {speechError && (
+                  <p className="inline-error" role="status">
+                    {speechError}
+                  </p>
                 )}
               </div>
-              <div className="question-line">
-                <h2>{text}</h2>
-                <button
-                  className="icon-button"
-                  aria-label="Leggi domanda e risposte"
-                  onClick={() => setSpeechError(speak(`${text}. Risposte: vero, falso.`))}
-                >
-                  <Volume2 size={21} />
-                </button>
-              </div>
-              {speechError && (
-                <p className="inline-error" role="status">
-                  {speechError}
-                </p>
+            )}
+            <div className="game-stage">
+              {runner && match ? (
+                <>
+                  <RunnerField
+                    lane={lane}
+                    progress={progress}
+                    enabled={!!playing && sensors.frame.valid}
+                    running={!!playing && sensors.frame.valid && progress < 1}
+                    manual={sensors.source === 'manual'}
+                    reducedMotion={prefs.reducedMotion}
+                    color={profile.color}
+                    streak={match.streak}
+                    gateLimit={runnerGateLimit(match)}
+                    outcome={
+                      match.phase === 'feedback'
+                        ? match.lastResult?.correct
+                          ? 'finish'
+                          : 'fail'
+                        : null
+                    }
+                    passKey={passKey}
+                    points={defaultRules.pointsPerCorrect}
+                    question={text}
+                    questionKey={match.questionCursor}
+                    onSpeak={() => setSpeechError(speak(`${text}. Risposte: vero, falso.`))}
+                    onAim={aim}
+                  />
+                  {speechError && (
+                    <p className="inline-error runner-speech-error" role="status">
+                      {speechError}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <ArcheryField
+                  aim={sensors.frame}
+                  enabled={!!playing && sensors.frame.valid}
+                  manual={sensors.source === 'manual'}
+                  reducedMotion={prefs.reducedMotion}
+                  shot={shot}
+                  onAim={aim}
+                  onTarget={(answer) => aim(TARGETS.find((t) => t.answer === answer)!)}
+                  onRelease={release}
+                  dwellProgress={dwellProgress}
+                />
+              )}
+              {match && (match.phase === 'preparation' || match.phase === 'paused') && (
+                <div className="turn-overlay" key={`${match.id}-${match.turnIndex}-${match.phase}`}>
+                  <div className="turn-card" role="status">
+                    <span
+                      className="turn-avatar"
+                      style={{ background: profile.color }}
+                      aria-hidden="true"
+                    />
+                    <h2>{match.phase === 'paused' ? 'Pausa' : `Tocca a ${profile.name}!`}</h2>
+                    {match.phase === 'paused' ? (
+                      <p className="turn-reason">{match.pauseReason}</p>
+                    ) : (
+                      <span className="turn-game-reveal">
+                        <small>Gioco estratto</small>
+                        <strong>
+                          {runner ? <Footprints size={22} /> : <MoveUpRight size={22} />}
+                          {GAME_NAMES[turnGame(match)]}
+                        </strong>
+                      </span>
+                    )}
+                    <p className="raise-hand">
+                      <span aria-hidden="true">✋</span>
+                      {match.phase === 'paused'
+                        ? 'Alza la mano per riprendere.'
+                        : 'Alza la mano se sei pronto!'}
+                    </p>
+                    <small className="turn-hint">
+                      {match.phase === 'paused'
+                        ? 'La fotocamera e il SynapBand riconoscono la mano alzata.'
+                        : `Passa il SynapBand a ${profile.name}. La fotocamera e il SynapBand riconoscono la mano alzata.`}
+                    </small>
+                    {sensors.source === 'camera' && (
+                      <p
+                        className={`camera-status ${sensors.frame.valid ? 'ok' : 'warn'}`}
+                        role={sensors.cameraMessage ? 'alert' : 'status'}
+                      >
+                        {sensors.cameraMessage ??
+                          (sensors.cameraState === 'loading'
+                            ? 'Avvio della webcam…'
+                            : sensors.frame.valid
+                              ? 'Webcam: ti vedo.'
+                              : 'Cerca il braccio nell’inquadratura')}
+                      </p>
+                    )}
+                    {sensors.source === 'camera' && !sensors.frame.valid && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => {
+                          sensors.camera.stop();
+                          sensors.setSource('manual');
+                        }}
+                      >
+                        Usa controlli manuali
+                      </button>
+                    )}
+                    <button
+                      className="button secondary small"
+                      disabled={!readyAllowed || !sensors.bandConnected || !sensors.frame.valid}
+                      onClick={() => onAction({ type: 'confirm', safe: true })}
+                    >
+                      <Play size={15} />
+                      {match.phase === 'paused' ? 'Riprendi il turno' : 'Sono pronto'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {match?.phase === 'feedback' && (
+                <div className="turn-overlay" key={`${match.id}-${match.turnIndex}-feedback`}>
+                  <div
+                    className={`turn-card result ${match.lastResult?.correct ? 'correct' : 'incorrect'}`}
+                    role="status"
+                  >
+                    <span className="result-icon" aria-hidden="true">
+                      {match.lastResult?.correct ? <Check size={34} /> : <Sparkles size={34} />}
+                    </span>
+                    <h2>
+                      {runner
+                        ? match.lastResult?.correct
+                          ? 'Traguardo! Tutte le porte superate.'
+                          : 'Ops! Porta sbagliata.'
+                        : match.lastResult?.correct
+                          ? 'Centro! Risposta corretta.'
+                          : match.lastResult?.answer === null
+                            ? 'Il tiro non ha raggiunto un bersaglio.'
+                            : 'Ci siamo quasi!'}
+                    </h2>
+                    <p>{question?.explanation}</p>
+                    <span className="result-detail">
+                      {runner
+                        ? `${!match.lastResult?.correct ? `La risposta corretta è ${question?.correct ? 'VERO' : 'FALSO'}. ` : ''}${
+                            match.streak
+                              ? `${profile.name} ha superato ${match.streak} ${match.streak === 1 ? 'porta' : 'porte'}: +${match.streak * defaultRules.pointsPerCorrect} punti alla squadra.`
+                              : 'Nessuna porta questa volta.'
+                          }`
+                        : match.lastResult?.correct
+                          ? `+${match.lastResult.points} punti alla squadra`
+                          : `La risposta corretta è ${question?.correct ? 'VERO' : 'FALSO'}.`}
+                    </span>
+                    <span
+                      className="auto-next"
+                      style={{ animationDuration: `${FEEDBACK_MS}ms` }}
+                      aria-hidden="true"
+                    />
+                    <button className="button primary" onClick={() => onAction({ type: 'next' })}>
+                      {match.turnIndex + 1 === match.turns.length
+                        ? 'Vedi risultati'
+                        : runner
+                          ? 'Tocca al prossimo'
+                          : 'Prossimo turno'}
+                      <ArrowRight size={17} />
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
-            <ArcheryField
-              aim={sensors.frame}
-              enabled={!!playing && sensors.frame.valid}
-              manual={sensors.source === 'manual'}
-              reducedMotion={prefs.reducedMotion}
-              shot={shot}
-              onAim={aim}
-              onTarget={(answer) => aim(TARGETS.find((t) => t.answer === answer)!)}
-              onRelease={release}
-              dwellProgress={dwellProgress}
-            />
             <div className="game-controls">
               {!match ? (
                 <>
@@ -297,41 +543,47 @@ export function GamePage({
                     <strong>Il primo passo? Provare.</strong>
                     <span>Nessun dispositivo necessario.</span>
                   </div>
-                  <button className="button primary" onClick={onGuest}>
-                    Prova come ospite
-                    <Play size={17} />
-                  </button>
-                </>
-              ) : match.phase === 'feedback' ? (
-                <div
-                  className={`feedback ${match.lastResult?.correct ? 'correct' : 'incorrect'}`}
-                  role="status"
-                >
-                  <span className="feedback-icon">
-                    {match.lastResult?.correct ? <Check /> : <Sparkles />}
-                  </span>
-                  <div>
-                    <strong>
-                      {match.lastResult?.correct
-                        ? 'Centro! Risposta corretta.'
-                        : match.lastResult?.answer === null
-                          ? 'Il tiro non ha raggiunto un bersaglio.'
-                          : 'Ci siamo quasi. Scopriamo insieme!'}
-                    </strong>
-                    <p>{question?.explanation}</p>
-                    <span>
-                      {match.lastResult?.correct
-                        ? `+${match.lastResult.points} punti alla squadra`
-                        : 'La risposta corretta è ' + (question?.correct ? 'VERO' : 'FALSO') + '.'}
-                    </span>
+                  <div className="control-buttons guest-buttons">
+                    <button className="button secondary" onClick={() => onGuest('runner')}>
+                      Prova la corsa
+                      <Footprints size={17} />
+                    </button>
+                    <button className="button primary" onClick={() => onGuest('archery')}>
+                      Prova come ospite
+                      <Play size={17} />
+                    </button>
                   </div>
-                  <button className="button primary" onClick={() => onAction({ type: 'next' })}>
-                    {match.turnIndex + 1 === match.turns.length
-                      ? 'Vedi risultati'
-                      : 'Prossimo turno'}
-                    <ArrowRight size={17} />
-                  </button>
-                </div>
+                </>
+              ) : playing && runner ? (
+                <>
+                  <div className="runner-shortcuts">
+                    {sensors.source === 'manual' &&
+                      LANES.map((l) => (
+                        <button
+                          key={String(l.answer)}
+                          className={`button small ${lane === l.answer ? 'primary' : 'secondary'}`}
+                          aria-pressed={lane === l.answer}
+                          onClick={() => aim({ x: l.answer ? 0.25 : 0.75, y: 0.5 })}
+                        >
+                          {l.answer ? '← Corsia VERO' : 'Corsia FALSO →'}
+                        </button>
+                      ))}
+                  </div>
+                  <div className="control-buttons">
+                    <button
+                      className="icon-button"
+                      aria-label="Metti in pausa"
+                      onClick={() =>
+                        onAction({
+                          type: 'pause',
+                          reason: 'Prenditi una pausa. Riprendi quando vuoi.',
+                        })
+                      }
+                    >
+                      <Pause size={18} />
+                    </button>
+                  </div>
+                </>
               ) : playing ? (
                 <>
                   <div className="aim-shortcuts">
@@ -366,65 +618,10 @@ export function GamePage({
                     </button>
                   </div>
                 </>
-              ) : (
-                <div className="preparation">
-                  <span className="prep-icon">
-                    <Hand size={23} />
-                  </span>
-                  <div>
-                    <strong>
-                      {match.phase === 'paused'
-                        ? 'Un momento di pausa.'
-                        : `Tocca a ${profile.name}!`}
-                    </strong>
-                    <p>
-                      {match.phase === 'paused'
-                        ? match.pauseReason
-                        : 'Passa il SynapBand, sistemalo comodamente e conferma. I tiri sono bloccati.'}
-                    </p>
-                  </div>
-                  <button
-                    className="button primary"
-                    disabled={!sensors.bandConnected || !sensors.frame.valid}
-                    onClick={() => onAction({ type: 'confirm', safe: true })}
-                  >
-                    <Play size={17} />
-                    {match.phase === 'paused' ? 'Riprendi il turno' : 'Sono pronto'}
-                  </button>
-                </div>
-              )}
+              ) : null}
             </div>
-            {match && match.phase !== 'feedback' && (
-              <div className="game-help">
-                <ShieldCheck size={14} />
-                <span>
-                  {playing
-                    ? prefs.releaseMode === 'dwell'
-                      ? `Mantieni il mirino sul bersaglio per ${prefs.dwellMs / 1000} s. Puoi anche usare il pulsante.`
-                      : prefs.releaseMode === 'gesture'
-                        ? 'Piega il braccio, mantieni e poi distendi per rilasciare. Puoi usare il pulsante.'
-                        : 'Usa il pulsante per scoccare. Con il mirino attivo puoi usare frecce e barra spaziatrice.'
-                    : 'Movimenti ignorati fino alla conferma.'}
-                </span>
-              </div>
-            )}
           </section>
-          <div className="under-game">
-            <div>
-              <span className="circle-icon">
-                <Hand size={20} />
-              </span>
-              <span>
-                <strong>Il gioco si adatta a te</strong>
-                <small>Movimenti piccoli, possibilità grandi.</small>
-              </span>
-            </div>
-            <button className="text-button" onClick={onCalibrate}>
-              Calibra il movimento
-              <ChevronRight size={16} />
-            </button>
-          </div>
-          {sensors.source === 'manual' && prefs.releaseMode === 'gesture' && playing && (
+          {sensors.source === 'manual' && prefs.releaseMode === 'gesture' && playing && !runner && (
             <div className="card sim-draw">
               <label>
                 Tensione dell’arco simulata
@@ -442,111 +639,7 @@ export function GamePage({
             </div>
           )}
         </div>
-        <aside className="game-aside">
-          <CameraPanel
-            sensors={sensors}
-            profile={profile}
-            team={team}
-            turnKey={match ? `${match.id}-${match.turnIndex}` : undefined}
-          />
-          <section className="card band-card">
-            <div className="card-title">
-              <Waves size={19} />
-              <h3>SynapBand</h3>
-              <Tag tone="amber">Simulatore</Tag>
-            </div>
-            <div className="band-status">
-              <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
-              <strong>
-                {sensors.bandConnected
-                  ? 'Collegato, pronto a seguirti'
-                  : 'Disconnesso · turno sospeso'}
-              </strong>
-            </div>
-            <div className={`vibration-strip ${recentVibration ? 'vibrating' : ''}`} role="status">
-              <RadioWaves active={!!recentVibration} />
-              <span>
-                {recentVibration
-                  ? `Vibrazione simulata · ${sensors.vibration?.pattern === 'turn' ? 'tocca a te' : sensors.vibration?.pattern === 'correct' ? 'risposta corretta' : 'riprova'}`
-                  : 'Le vibrazioni compariranno qui'}
-              </span>
-            </div>
-            <button
-              className="text-button"
-              onClick={() =>
-                sensors.bandConnected ? sensors.band.disconnect() : void sensors.band.connect()
-              }
-            >
-              {sensors.bandConnected ? 'Simula disconnessione' : 'Ricollega simulatore'}
-              <RotateCcw size={13} />
-            </button>
-          </section>
-          <Scoreboard match={match} activeTeam={team} />
-          {match &&
-            (match.phase === 'preparation' || match.phase === 'paused') &&
-            sensors.source === 'camera' && (
-              <button
-                className="button secondary"
-                onClick={() => setReadyGesture((v) => !v)}
-                disabled={!sensors.frame.valid}
-              >
-                {readyGesture ? 'Alza la mano per 1,2 secondi' : 'Conferma con un gesto'}
-              </button>
-            )}
-        </aside>
       </div>
-      {!match && (
-        <div className="welcome-note">
-          <span className="welcome-star">✳</span>
-          <p>
-            <strong>Ognuno ha il suo modo di fare centro.</strong> Una domanda alla volta, una
-            squadra al tuo fianco.
-          </p>
-          <span>FATTO PER STARE INSIEME</span>
-        </div>
-      )}
     </>
-  );
-}
-function RadioWaves({ active }: { active: boolean }) {
-  return <Waves size={22} className={active ? 'haptic-icon' : ''} />;
-}
-function Scoreboard({ match, activeTeam }: { match: Match | null; activeTeam?: Team }) {
-  return (
-    <section className="card scoreboard">
-      <div className="card-title">
-        <Flag size={18} />
-        <h3>Le squadre</h3>
-        <span className="subtle">PUNTI</span>
-      </div>
-      {match ? (
-        match.teams.map((team) => (
-          <div className={`score-row ${team.id === activeTeam?.id ? 'current' : ''}`} key={team.id}>
-            <span className="team-dot" style={{ background: team.color }} />
-            <span>
-              {team.name}
-              {team.id === activeTeam?.id && <small>In campo</small>}
-            </span>
-            <strong>{match.scores[team.id]}</strong>
-          </div>
-        ))
-      ) : (
-        <div className="score-empty">
-          <span className="team-dot" />
-          <span className="team-dot blue" />
-          <p>
-            Insieme si impara meglio.
-            <br />
-            Prepara le tue squadre!
-          </p>
-        </div>
-      )}
-      <p className="score-rule">
-        <ShieldCheck size={13} />
-        {defaultRules.pointsPerCorrect} punti per ogni risposta corretta.
-        <br />
-        Nessuna gara di velocità.
-      </p>
-    </section>
   );
 }

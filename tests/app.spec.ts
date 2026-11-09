@@ -2,8 +2,56 @@ import { test, expect, type Page } from '@playwright/test';
 import { quizExample } from '../src/modules/quiz/quiz';
 import AxeBuilder from '@axe-core/playwright';
 
+// Profili e Sensori sono sezioni della pagina Impostazioni, una sotto l'altra.
+const SETTINGS = ['Profili', 'Sensori e dispositivi'];
+// Menu: Home, Quiz e materiali, Gioca, Impostazioni. Da Gioca si esce con Home.
 async function navigate(page: Page, name: string) {
-  await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+  const home = page.getByRole('toolbar', { name: 'Comandi della partita' }).getByRole('button', {
+    name: 'Home',
+    exact: true,
+  });
+  if (await home.isVisible()) await home.click();
+  if (SETTINGS.includes(name))
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Impostazioni', exact: true })
+      .click();
+  else await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+}
+const openProfile = (page: Page, name: string) =>
+  page.getByRole('button', { name: `Apri il profilo di ${name}`, exact: true }).click();
+// Gioca: chi gioca oggi (con argomento e turni) → Avanti → squadre presentate → 3, 2, 1 → turno.
+async function startMatch(page: Page, players: string[], teams: number, rounds: number) {
+  await navigate(page, 'Gioca');
+  for (const name of players) await page.locator('.player-tile').filter({ hasText: name }).click();
+  await page.getByLabel('Turni per squadra').selectOption(String(rounds));
+  await page.getByRole('button', { name: 'Avanti', exact: true }).click();
+  // Le squadre compaiono e la partita parte da sola, senza altri tocchi.
+  await expect(page.locator('.team-pop')).toHaveCount(teams);
+  await expect(page.locator('.turn-card')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.countdown-overlay')).toHaveCount(0, { timeout: 8000 });
+}
+// Il gioco di ogni turno è casuale: per i test del tiro con l'arco i profili ne hanno uno solo.
+async function onlyArchery(page: Page, names: string[]) {
+  await navigate(page, 'Profili');
+  for (const name of names) {
+    await openProfile(page, name);
+    await page.getByLabel('Corsa al bivio', { exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Salva preferenze' }).click();
+  }
+}
+async function useCamera(page: Page, name: string) {
+  await navigate(page, 'Profili');
+  await openProfile(page, name);
+  await page.getByLabel('Usa la webcam').check();
+  await page.getByRole('button', { name: 'Salva preferenze' }).click();
+}
+// Durante la partita il SynapBand si gestisce da Impostazioni → Sensori e dispositivi.
+async function inSensors(page: Page, button: string) {
+  await navigate(page, 'Sensori e dispositivi');
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await navigate(page, 'Gioca');
+  await page.getByRole('button', { name: 'Riprendi la partita' }).click();
 }
 async function aimAndRelease(page: Page, answer: boolean) {
   await page
@@ -23,12 +71,14 @@ test('partita completa con due squadre, passaggio protetto, feedback e pareggio'
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await navigate(page, 'Squadre e turni');
-  await page.getByLabel('Turni per squadra').selectOption('1');
-  await page.getByRole('button', { name: 'Inizia partita', exact: true }).click();
-  await expect(
-    page.getByText('Movimenti ignorati fino alla conferma.', { exact: true }),
-  ).toBeVisible();
+  const everyone = ['Sofia', 'Luca', 'Emma', 'Tommaso'];
+  await onlyArchery(page, everyone);
+  await startMatch(page, everyone, 2, 1);
+  // In partita si vede solo il gioco: niente menu e niente punteggi fino alla fine.
+  await expect(page.getByRole('navigation')).toBeHidden();
+  await expect(page.locator('.score-row')).toHaveCount(0);
+  await expect(page.locator('.turn-game-reveal')).toContainText('Tiro con l’arco');
+  await expect(page.getByText('Alza la mano se sei pronto', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await aimAndRelease(page, true);
@@ -37,7 +87,6 @@ test('partita completa con due squadre, passaggio protetto, feedback e pareggio'
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
   await expect(page.getByText('Passa il SynapBand', { exact: false })).toBeVisible();
   await page.keyboard.press('Space');
-  await expect(page.locator('.score-row strong')).toHaveText(['10', '0']);
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await aimAndRelease(page, false);
   await page.getByRole('button', { name: 'Vedi risultati', exact: true }).click();
@@ -45,40 +94,76 @@ test('partita completa con due squadre, passaggio protetto, feedback e pareggio'
   await expect(page.getByText('È un pareggio!', { exact: false })).toBeVisible();
   expect(errors).toEqual([]);
   await page.reload();
+  await navigate(page, 'Gioca');
   await expect(page.getByRole('heading', { name: 'Ben giocato, insieme!' })).toBeVisible();
 });
 
-test('disconnessione e ricarica mettono in pausa senza perdere il punteggio', async ({ page }) => {
+test('corsa al bivio: la porta giusta dà punti, la prima sbagliata passa il turno', async ({
+  page,
+}) => {
+  // Il tempo predefinito per arrivare al bivio è di 6 secondi per porta.
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
+  await navigate(page, 'Gioca');
+  await page.getByRole('button', { name: 'Prova la corsa', exact: true }).click();
+  await expect(page.locator('.countdown-overlay')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole('heading', { name: 'Corsa al bivio' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '← Corsia VERO', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
+  // Prima domanda dimostrativa: le piante usano la luce del Sole → VERO.
+  await page.getByRole('button', { name: '← Corsia VERO', exact: true }).click();
+  await expect(page.locator('.runner-question-count b')).toHaveText(/^1\//, { timeout: 25_000 });
+  // Seconda domanda: la Luna è una stella → FALSO. Scegliendo VERO la corsa finisce.
+  await page.getByRole('button', { name: '← Corsia VERO', exact: true }).click();
+  await expect(page.getByText('Ops! Porta sbagliata.', { exact: false })).toBeVisible({
+    timeout: 25_000,
+  });
+  await expect(page.getByText('+10 punti alla squadra', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Tocca al prossimo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('disconnessione, pausa e ricarica sospendono il turno senza perdere la partita', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await navigate(page, 'Gioca');
   await page.getByRole('button', { name: 'Prova come ospite' }).click();
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await aimAndRelease(page, true);
   await page.getByRole('button', { name: 'Prossimo turno' }).click();
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
-  await page.getByRole('button', { name: 'Simula disconnessione' }).click();
+  await inSensors(page, 'Disconnetti');
   await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Ricollega simulatore' }).click();
+  await inSensors(page, 'Connetti');
   await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeEnabled();
   await page.getByRole('button', { name: 'Riprendi il turno' }).click();
   await page.reload();
+  // Dopo una ricarica la partita non si riapre da sola: si riprende con un clic, in pausa.
+  await navigate(page, 'Gioca');
+  await page.getByRole('button', { name: 'Riprendi la partita' }).click();
   await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeVisible();
-  await expect(page.locator('.score-row strong')).toHaveText(['10']);
   await page.getByRole('button', { name: 'Riprendi il turno' }).click();
-  await page.getByRole('button', { name: 'Come si gioca?' }).click();
-  await page.getByRole('button', { name: 'Chiudi finestra' }).click();
+  // Il pulsante Pausa in alto sospende il turno.
+  await page
+    .getByRole('toolbar', { name: 'Comandi della partita' })
+    .getByRole('button', { name: 'Pausa', exact: true })
+    .click();
   await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeVisible();
-  await expect(page.locator('.score-row strong')).toHaveText(['10']);
+  await expect(page.getByText('Turno 2 di 4', { exact: false })).toBeVisible();
 });
 
-test('JSON importato richiede approvazioni locali e invalida le versioni modificate', async ({
-  page,
-}) => {
+test('Materiali: JSON importato, revisione una alla volta e Accetta e salva', async ({ page }) => {
   await page.goto('/');
   await navigate(page, 'Quiz e materiali');
-  await page.getByRole('tab', { name: 'Importa JSON' }).click();
+  await page.getByRole('button', { name: 'Aggiungi', exact: true }).click();
+  await page.getByRole('button', { name: /Importa JSON/ }).click();
   await page.getByLabel('Oppure incolla il JSON').fill('{');
-  await page.getByRole('button', { name: 'Valida e importa' }).click();
+  await page.getByRole('button', { name: /Genera/ }).click();
   await expect(page.getByRole('alert')).toContainText('JSON non valido');
   const input = {
     ...quizExample,
@@ -90,37 +175,40 @@ test('JSON importato richiede approvazioni locali e invalida le versioni modific
     })),
   };
   await page.getByLabel('Oppure incolla il JSON').fill(JSON.stringify(input));
-  await page.getByRole('button', { name: 'Valida e importa' }).click();
-  await expect(page.getByText('0 domande giocabili')).toBeVisible();
-  await page.getByRole('button', { name: 'Approva semplificata', exact: true }).click();
-  await expect(page.getByText('0 domande giocabili')).toBeVisible();
-  await page.getByRole('button', { name: 'Approva standard', exact: true }).click();
-  await expect(page.getByText('1 domande giocabili')).toBeVisible();
-  await page.getByLabel('Versione standard', { exact: true }).fill('Una nuova domanda.');
-  await expect(page.getByText('0 domande giocabili')).toBeVisible();
-  await page.getByRole('button', { name: 'Approva standard', exact: true }).click();
-  await page.getByLabel('Risposta corretta').selectOption('false');
-  await expect(page.getByRole('button', { name: 'Approva standard', exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Approva semplificata', exact: true }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: /Genera/ }).click();
+  await expect(page.getByText('Domanda 1 di 1')).toBeVisible();
+  // Le approvazioni del file non contano: finché non si accetta, l'argomento non esiste.
+  expect(
+    await page.evaluate(() => localStorage.getItem('synapsport.local.v1') ?? ''),
+  ).not.toContain('Il mio quiz');
+  await page.getByLabel('Testo della domanda').fill('Una nuova domanda.');
+  await page
+    .getByRole('group', { name: 'Risposta corretta' })
+    .getByRole('button', { name: /Falso/ })
+    .click();
+  await page.getByRole('button', { name: 'Accetta e salva', exact: true }).click();
+  const row = page.locator('.settings-row').filter({ hasText: 'Il mio quiz' });
+  await expect(row).toContainText('1/1 domande pronte');
+  await row.click();
+  await expect(page.getByLabel('Testo della domanda')).toHaveValue('Una nuova domanda.');
+  await page.getByRole('button', { name: 'Elimina argomento' }).click();
+  await expect(row).toHaveCount(0);
 });
 
 test('creazione, preferenze, calibrazione e cancellazione completa del profilo', async ({
   page,
 }) => {
   await page.goto('/');
-  await navigate(page, 'Gruppi e profili');
+  await navigate(page, 'Profili');
   await page.getByRole('button', { name: 'Nuovo profilo' }).click();
   await page.getByLabel('Nome o soprannome').fill('Alex');
   await page.getByLabel('Braccio utilizzato').selectOption('left');
   await page.getByLabel('Domande con parole semplici').check();
   await page.getByRole('button', { name: 'Salva preferenze' }).click();
-  const card = page
-    .locator('.profile-card')
-    .filter({ has: page.getByRole('heading', { name: 'Alex', exact: true }) });
-  await expect(card.getByText('Braccio sinistro')).toBeVisible();
-  await card.getByRole('button', { name: 'Calibra', exact: true }).click();
+  // Nella pagina si vedono solo colore e nome: le preferenze si aprono con un clic.
+  await openProfile(page, 'Alex');
+  await expect(page.getByLabel('Braccio utilizzato')).toHaveValue('left');
+  await page.getByRole('button', { name: /^Calibra/ }).click();
   await page.getByRole('button', { name: 'Raccogli per 5 secondi' }).click();
   const area = await page.locator('.calibration-space').boundingBox();
   expect(area).toBeTruthy();
@@ -133,13 +221,15 @@ test('creazione, preferenze, calibrazione e cancellazione completa del profilo',
   }
   await expect(page.getByRole('button', { name: 'Salva calibrazione' })).toBeEnabled();
   await page.getByRole('button', { name: 'Salva calibrazione' }).click();
-  await expect(card.getByText('Calibrazione salvata')).toBeVisible();
   await page.reload();
-  await navigate(page, 'Gruppi e profili');
-  await expect(card.getByText('Calibrazione salvata')).toBeVisible();
+  await navigate(page, 'Profili');
+  await openProfile(page, 'Alex');
+  await expect(page.getByText('Calibrazione salvata')).toBeVisible();
   await page.getByRole('button', { name: 'Elimina Alex' }).click();
   await page.getByRole('button', { name: 'Elimina definitivamente' }).click();
-  await expect(page.getByRole('heading', { name: 'Alex', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Apri il profilo di Alex', exact: true }),
+  ).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('synapsport.local.v1'))).not.toContain(
     'Alex',
   );
@@ -148,7 +238,8 @@ test('creazione, preferenze, calibrazione e cancellazione completa del profilo',
 test('PDF con testo estraibile e download manuale del prompt', async ({ page }) => {
   await page.goto('/');
   await navigate(page, 'Quiz e materiali');
-  await page.getByRole('tab', { name: 'PDF e prompt' }).click();
+  await page.getByRole('button', { name: 'Aggiungi', exact: true }).click();
+  await page.getByRole('button', { name: /Carica PDF/ }).click();
   // A real minimal PDF: cross-reference offsets are computed, not a mocked parser response.
   const stream = 'BT /F1 18 Tf 60 700 Td (Il Sole e una stella.) Tj ET';
   const objects = [
@@ -172,10 +263,15 @@ test('PDF con testo estraibile e download manuale del prompt', async ({ page }) 
   await page
     .getByLabel('Carica PDF didattico')
     .setInputFiles({ name: 'lezione.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
-  await expect(page.getByLabel('Testo estratto o incollato')).toHaveValue('Il Sole e una stella.');
+  await expect(page.getByLabel('Testo estratto')).toHaveValue('Il Sole e una stella.');
+  await expect(page.getByLabel('Nome dell’argomento')).toHaveValue('lezione');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Scarica prompt', exact: true }).click();
+  await page.getByRole('button', { name: 'Scarica prompt per un’IA esterna', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('SynapSport-prompt-quiz.txt');
+  // ✨ Genera crea le domande sul dispositivo, da rivedere una alla volta.
+  await page.getByRole('button', { name: /Genera/ }).click();
+  await expect(page.getByText('Domanda 1 di 1')).toBeVisible();
+  await expect(page.getByLabel('Testo della domanda')).toHaveValue('Il Sole e una stella.');
 });
 
 test('permesso webcam negato: messaggio comprensibile e alternativa manuale', async ({ page }) => {
@@ -185,10 +281,11 @@ test('permesso webcam negato: messaggio comprensibile e alternativa manuale', as
     });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Attiva webcam' }).click();
+  await useCamera(page, 'Sofia');
+  await startMatch(page, ['Sofia'], 1, 1);
+  // La webcam si accende nel turno di chi la usa; l'errore compare nel riquadro del turno.
   await expect(page.getByRole('alert')).toContainText('Permesso negato');
   await page.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
-  await page.getByRole('button', { name: 'Prova come ospite' }).click();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeEnabled();
 });
 
@@ -201,26 +298,25 @@ test('nessuna richiesta esterna automatica e layout mobile senza scorrimento ori
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Prova come ospite' })).toBeVisible();
+  // Si apre sulla Home.
+  await expect(page.getByRole('button', { name: 'Avvia una partita' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole('button', { name: 'Apri menu' }).click();
   await page
     .getByRole('navigation')
-    .getByRole('button', { name: 'Gruppi e profili', exact: true })
+    .getByRole('button', { name: 'Impostazioni', exact: true })
     .click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: 'Apri menu' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Gioca', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Prova come ospite' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   expect(external).toEqual([]);
 });
 
-test('accessibilità automatica delle cinque schermate principali', async ({ page }) => {
+test('accessibilità automatica delle schermate principali', async ({ page }) => {
   await page.goto('/');
-  for (const view of [
-    'Campo di gioco',
-    'Gruppi e profili',
-    'Squadre e turni',
-    'Quiz e materiali',
-    'Sensori e dispositivi',
-  ]) {
+  for (const view of ['Home', 'Impostazioni', 'Quiz e materiali', 'Gioca']) {
     await navigate(page, view);
     const result = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -256,10 +352,12 @@ test('webcam senza una persona: il modello locale parte ma non autorizza il tiro
     };
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Prova come ospite' }).click();
-  await page.getByRole('button', { name: 'Attiva webcam', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Spegni webcam' })).toBeVisible({ timeout: 30000 });
-  await expect(page.getByText('Cerca il braccio nell’inquadratura')).toBeVisible();
+  // La webcam si sceglie nel profilo e si accende nel turno di quella persona.
+  await useCamera(page, 'Sofia');
+  await startMatch(page, ['Sofia'], 1, 1);
+  await expect(page.getByText('Cerca il braccio nell’inquadratura')).toBeVisible({
+    timeout: 30000,
+  });
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeEnabled();
@@ -269,23 +367,15 @@ test('il profilo attivo applica parole semplici, movimento ridotto e rilascio pe
   page,
 }) => {
   await page.goto('/');
-  await navigate(page, 'Gruppi e profili');
-  const card = page
-    .locator('.profile-card')
-    .filter({ has: page.getByRole('heading', { name: 'Sofia', exact: true }) });
-  await card.getByRole('button', { name: 'Preferenze', exact: true }).click();
+  await navigate(page, 'Profili');
+  await openProfile(page, 'Sofia');
+  await page.getByLabel('Corsa al bivio', { exact: true }).uncheck();
   await page.getByLabel('Domande con parole semplici').check();
   await page.getByLabel('Animazioni ridotte').check();
   await page.getByLabel('Modalità di rilascio').selectOption('dwell');
   await page.getByRole('button', { name: 'Salva preferenze' }).click();
-  await navigate(page, 'Squadre e turni');
-  for (const name of ['Luca', 'Emma', 'Tommaso'])
-    await page.getByRole('checkbox', { name, exact: true }).uncheck();
-  await expect(page.getByLabel('Numero di squadre')).toHaveValue('1');
-  await page.getByRole('button', { name: 'Rigenera squadre' }).click();
-  await page.getByLabel('Turni per squadra').selectOption('1');
-  await page.getByRole('button', { name: 'Inizia partita', exact: true }).click();
-  await expect(page.locator('.player-heading h3')).toHaveText('Sofia');
+  await startMatch(page, ['Sofia'], 1, 1);
+  await expect(page.getByText('Tocca a Sofia!', { exact: true })).toBeVisible();
   await expect(page.locator('.question-line h2')).toHaveText(
     'Le piante usano la luce del Sole per nutrirsi.',
   );

@@ -1,7 +1,8 @@
-import type { LocalData, Preferences, Profile } from '../../core/types';
+import { GAME_MODES, type LocalData, type Preferences, type Profile } from '../../core/types';
 
 export const defaultPreferences = (): Preferences => ({
   arm: 'right',
+  camera: false,
   seated: true,
   releaseMode: 'button',
   sensitivity: 1,
@@ -15,6 +16,8 @@ export const defaultPreferences = (): Preferences => ({
   sound: false,
   speech: false,
   simplified: false,
+  runnerSeconds: 6,
+  games: [...GAME_MODES],
   calibration: null,
 });
 export const guestProfile = (): Profile => ({

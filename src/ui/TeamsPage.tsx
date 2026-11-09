@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Shuffle, Users } from 'lucide-react';
-import type { LocalData, Question, Team } from '../core/types';
+import type { GameMode, LocalData, Question, Team } from '../core/types';
 import { generateTeams, movePlayer } from '../modules/teams/teams';
 import { playableQuestions } from '../modules/quiz/quiz';
 import { defaultRules } from '../modules/turns/match';
@@ -11,7 +11,7 @@ export function TeamsPage({
   onStart,
 }: {
   data: LocalData;
-  onStart: (teams: Team[], questions: Question[], turns: number) => void;
+  onStart: (teams: Team[], questions: Question[], turns: number, mode: GameMode) => void;
 }) {
   const [groupId, setGroupId] = useState(data.groups[0]?.id ?? '');
   const [present, setPresent] = useState(data.groups[0]?.profileIds ?? []);
@@ -23,6 +23,7 @@ export function TeamsPage({
     data.quizzes.find((q) => playableQuestions(q).length)?.id ?? '',
   );
   const [rounds, setRounds] = useState(2);
+  const [mode, setMode] = useState<GameMode>('archery');
   const group = data.groups.find((g) => g.id === groupId);
   const members = data.profiles.filter((p) => group?.profileIds.includes(p.id));
   const questions = useMemo(() => {
@@ -170,6 +171,13 @@ export function TeamsPage({
             </div>
             <div className="form-grid">
               <label>
+                Minigioco
+                <select value={mode} onChange={(e) => setMode(e.target.value as GameMode)}>
+                  <option value="archery">Tiro con l’arco</option>
+                  <option value="runner">Corsa al bivio</option>
+                </select>
+              </label>
+              <label>
                 Quiz
                 <select value={quizId} onChange={(e) => setQuizId(e.target.value)}>
                   <option value="" disabled>
@@ -194,10 +202,11 @@ export function TeamsPage({
               </label>
             </div>
             <p className="muted">
-              {rounds * count} turni totali · le squadre si alternano ·{' '}
-              {defaultRules.pointsPerCorrect} punti per risposta corretta
+              {rounds * count} {mode === 'runner' ? 'corse' : 'turni'} totali · le squadre si
+              alternano · {defaultRules.pointsPerCorrect} punti per risposta corretta
+              {mode === 'runner' && ' · alla prima porta sbagliata tocca al prossimo'}
             </p>
-            {rounds * count > questions.length && !!questions.length && (
+            {mode === 'archery' && rounds * count > questions.length && !!questions.length && (
               <p className="small-note">Alcune domande saranno ripetute per completare i turni.</p>
             )}
             <div className="setup-start">
@@ -208,7 +217,7 @@ export function TeamsPage({
               <button
                 className="button primary"
                 disabled={!valid}
-                onClick={() => onStart(teams, questions, rounds * count)}
+                onClick={() => onStart(teams, questions, rounds * count, mode)}
               >
                 Inizia partita
                 <ArrowRight size={17} />

@@ -1,196 +1,92 @@
-import { useState } from 'react';
-import { Check, Crosshair, Pencil, Plus, Trash2, Users } from 'lucide-react';
-import { TEAM_COLORS, uid, type LocalData, type Profile, type Preferences } from '../core/types';
+import { useState, type CSSProperties } from 'react';
+import { Check, Crosshair, Plus, Trash2 } from 'lucide-react';
+import {
+  GAME_MODES,
+  GAME_NAMES,
+  RAINBOW,
+  uid,
+  type LocalData,
+  type Profile,
+  type Preferences,
+} from '../core/types';
 import { defaultPreferences, deleteProfile } from '../modules/profiles/profiles';
-import { Avatar, Modal, PageHeading, Tag, Toggle } from './shared';
+import { Modal, Toggle } from './shared';
 
 export type UpdateData = (update: (data: LocalData) => LocalData) => void;
+
+// Impostazioni → Profili: solo colore e nome. Un clic apre la personalizzazione completa.
 export function ProfilesPage({
   data,
   update,
   onCalibrate,
-  onReset,
 }: {
   data: LocalData;
   update: UpdateData;
   onCalibrate: (id: string) => void;
-  onReset: () => void;
 }) {
-  const [groupId, setGroupId] = useState(data.groups[0]?.id ?? '');
-  const group = data.groups.find((g) => g.id === groupId);
-  const [editor, setEditor] = useState<Profile | null>(null);
+  const [editor, setEditor] = useState<{ profile: Profile; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<Profile | null>(null);
-  const [newGroup, setNewGroup] = useState(false);
-  const [groupName, setGroupName] = useState('');
-  const saveProfile = (profile: Profile) => {
-    const existing = data.profiles.some((p) => p.id === profile.id);
+  const save = (profile: Profile) => {
     update((d) => ({
       ...d,
-      profiles: existing
+      profiles: d.profiles.some((p) => p.id === profile.id)
         ? d.profiles.map((p) => (p.id === profile.id ? profile : p))
         : [...d.profiles, profile],
-      groups: !existing
-        ? d.groups.map((g) =>
-            g.id === groupId ? { ...g, profileIds: [...g.profileIds, profile.id] } : g,
-          )
-        : d.groups,
     }));
     setEditor(null);
   };
   return (
     <>
-      <PageHeading
-        eyebrow="UNO SPAZIO PER TUTTI"
-        title="Persone, prima di tutto."
-        action={
+      <div className="profile-tiles">
+        {data.profiles.map((profile) => (
           <button
-            className="button primary"
-            onClick={() =>
-              setEditor({
+            type="button"
+            key={profile.id}
+            className="profile-tile"
+            style={{ '--player': profile.color } as CSSProperties}
+            aria-label={`Apri il profilo di ${profile.name}`}
+            onClick={() => setEditor({ profile: structuredClone(profile), isNew: false })}
+          >
+            <span className="player-tile-avatar" aria-hidden="true" />
+            <strong>{profile.name}</strong>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="profile-tile add"
+          onClick={() =>
+            setEditor({
+              profile: {
                 id: uid(),
                 name: '',
-                color: TEAM_COLORS[data.profiles.length % 6],
+                color: RAINBOW[data.profiles.length % RAINBOW.length].color,
                 preferences: defaultPreferences(),
-              })
-            }
-          >
-            <Plus size={17} />
-            Nuovo profilo
-          </button>
-        }
-      >
-        Nomi, colori e preferenze. Ogni esperienza parte da qui.
-      </PageHeading>
-      <section className="card group-toolbar">
-        <Users size={24} />
-        <label>
-          Il gruppo
-          <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-            <option value="" disabled>
-              Seleziona un gruppo
-            </option>
-            {data.groups.map((g) => (
-              <option value={g.id} key={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {group && (
-          <label>
-            Nome del gruppo
-            <input
-              aria-label="Nome del gruppo"
-              value={group.name}
-              maxLength={60}
-              onChange={(e) => {
-                const name = e.target.value;
-                update((d) => ({
-                  ...d,
-                  groups: d.groups.map((g) => (g.id === groupId ? { ...g, name } : g)),
-                }));
-              }}
-            />
-          </label>
-        )}
-        <button className="button secondary" onClick={() => setNewGroup(true)}>
-          <Plus size={16} />
-          Crea gruppo
-        </button>
-      </section>
-      <div className="section-heading">
-        <h2>I profili</h2>
-        <span className="muted">
-          {data.profiles.length} profili locali · {group?.profileIds.length ?? 0} nel gruppo
-        </span>
-      </div>
-      <div className="profile-grid">
-        {data.profiles.map((profile) => (
-          <article className="card profile-card" key={profile.id}>
-            <div className="profile-card-heading">
-              <Avatar profile={profile} large />
-              <div>
-                <h3>{profile.name}</h3>
-                <span>Il tuo modo di giocare</span>
-              </div>
-              <button
-                className="icon-button danger"
-                aria-label={`Elimina ${profile.name}`}
-                onClick={() => setDeleting(profile)}
-              >
-                <Trash2 size={17} />
-              </button>
-            </div>
-            <div className="profile-tags">
-              <Tag tone="muted">
-                {profile.preferences.arm === 'right' ? 'Braccio destro' : 'Braccio sinistro'}
-              </Tag>
-              <Tag tone={profile.preferences.calibration ? 'green' : 'muted'}>
-                {profile.preferences.calibration ? 'Calibrazione salvata' : 'Movimento standard'}
-              </Tag>
-            </div>
-            {group && (
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={group.profileIds.includes(profile.id)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    update((d) => ({
-                      ...d,
-                      groups: d.groups.map((g) =>
-                        g.id === groupId
-                          ? {
-                              ...g,
-                              profileIds: checked
-                                ? [...new Set([...g.profileIds, profile.id])]
-                                : g.profileIds.filter((id) => id !== profile.id),
-                            }
-                          : g,
-                      ),
-                    }));
-                  }}
-                />
-                Nel gruppo {group.name}
-              </label>
-            )}
-            <div className="card-actions">
-              <button
-                className="button small secondary"
-                onClick={() => setEditor(structuredClone(profile))}
-              >
-                <Pencil size={15} />
-                Preferenze
-              </button>
-              <button className="text-button" onClick={() => onCalibrate(profile.id)}>
-                <Crosshair size={15} />
-                Calibra
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
-      {!data.profiles.length && (
-        <div className="empty-state card">
-          <Users size={36} />
-          <h3>Iniziamo da un nome.</h3>
-          <p>Crea un profilo oppure prova il gioco come ospite.</p>
-        </div>
-      )}
-      <div className="local-note">
-        <div>
-          <strong>Solo su questo browser.</strong>
-          <p>
-            Nessun account, nessuna diagnosi. Profili, preferenze e storico rimangono sul
-            dispositivo.
-          </p>
-        </div>
-        <button className="text-button danger" onClick={onReset}>
-          Cancella tutti i dati locali
+              },
+              isNew: true,
+            })
+          }
+        >
+          <span className="player-tile-avatar" aria-hidden="true">
+            <Plus size={30} />
+          </span>
+          <strong>Nuovo profilo</strong>
         </button>
       </div>
       {editor && (
-        <ProfileEditor profile={editor} onClose={() => setEditor(null)} onSave={saveProfile} />
+        <ProfileEditor
+          profile={editor.profile}
+          isNew={editor.isNew}
+          onClose={() => setEditor(null)}
+          onSave={save}
+          onCalibrate={() => {
+            setEditor(null);
+            onCalibrate(editor.profile.id);
+          }}
+          onDelete={() => {
+            setDeleting(editor.profile);
+            setEditor(null);
+          }}
+        />
       )}
       {deleting && (
         <Modal title={`Elimina ${deleting.name}?`} onClose={() => setDeleting(null)}>
@@ -214,53 +110,26 @@ export function ProfilesPage({
           </div>
         </Modal>
       )}
-      {newGroup && (
-        <Modal title="Un nuovo gruppo" onClose={() => setNewGroup(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const id = uid();
-              update((d) => ({
-                ...d,
-                groups: [...d.groups, { id, name: groupName.trim(), profileIds: [] }],
-              }));
-              setGroupId(id);
-              setGroupName('');
-              setNewGroup(false);
-            }}
-          >
-            <label>
-              Nome del gruppo
-              <input
-                required
-                maxLength={60}
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                placeholder="Es. Gli esploratori"
-              />
-            </label>
-            <div className="modal-actions">
-              <button type="submit" className="button primary" disabled={!groupName.trim()}>
-                <Plus size={16} />
-                Crea gruppo
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </>
   );
 }
 function ProfileEditor({
   profile,
+  isNew,
   onClose,
   onSave,
+  onCalibrate,
+  onDelete,
 }: {
   profile: Profile;
+  isNew: boolean;
   onClose: () => void;
   onSave: (p: Profile) => void;
+  onCalibrate: () => void;
+  onDelete: () => void;
 }) {
   const [draft, setDraft] = useState(profile);
+
   const p = draft.preferences;
   const pref = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
     setDraft((d) => ({ ...d, preferences: { ...d.preferences, [key]: value } }));
@@ -287,19 +156,31 @@ function ProfileEditor({
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
-          <label>
-            Il tuo colore
-            <input
-              aria-label="Colore del profilo"
-              type="color"
-              value={draft.color}
-              onChange={(e) => setDraft({ ...draft, color: e.target.value })}
-            />
-          </label>
+          <fieldset className="rainbow-picker">
+            <legend>Il tuo colore</legend>
+            {RAINBOW.map(({ name, color }) => (
+              <label key={color} className="rainbow-swatch" style={{ background: color }}>
+                <input
+                  type="radio"
+                  name="profile-color"
+                  aria-label={name}
+                  checked={draft.color.toLowerCase() === color}
+                  onChange={() => setDraft({ ...draft, color })}
+                />
+                <Check size={18} aria-hidden="true" />
+              </label>
+            ))}
+          </fieldset>
         </div>
         <div className="form-grid preferences-grid">
           <section>
             <h3>Il movimento</h3>
+            <Toggle
+              label="Usa la webcam"
+              description="Nel suo turno si accende la webcam: si gioca muovendo il braccio. Spenta: pulsanti, frecce e mouse."
+              checked={p.camera}
+              onChange={(v) => pref('camera', v)}
+            />
             <label>
               Braccio utilizzato
               <select
@@ -396,6 +277,25 @@ function ProfileEditor({
             )}
           </section>
           <section>
+            <h3>I giochi</h3>
+            <p className="soft-note">
+              A ogni turno il gioco è scelto a caso tra quelli selezionati. Almeno uno.
+            </p>
+            {GAME_MODES.map((game) => (
+              <Toggle
+                key={game}
+                label={GAME_NAMES[game]}
+                checked={p.games.includes(game)}
+                onChange={(on) => {
+                  const next = on
+                    ? GAME_MODES.filter((g) => g === game || p.games.includes(g))
+                    : p.games.filter((g) => g !== game);
+                  if (next.length) pref('games', next);
+                }}
+              />
+            ))}
+          </section>
+          <section>
             <h3>Il tuo ritmo</h3>
             <Toggle
               label="Domande con parole semplici"
@@ -437,12 +337,37 @@ function ProfileEditor({
                 />
               </label>
             )}
+            <label>
+              Corsa al bivio: secondi per arrivare alla porta
+              <input
+                type="number"
+                min="3"
+                max="30"
+                value={p.runnerSeconds}
+                onChange={(e) => pref('runnerSeconds', +e.target.value)}
+              />
+            </label>
             <p className="soft-note">
               Non servono etichette o diagnosi. Scegli soltanto ciò che rende il gioco più comodo.
             </p>
           </section>
         </div>
-        <div className="modal-actions">
+        <div className="modal-actions profile-actions">
+          {!isNew && (
+            <>
+              <button type="button" className="text-button danger" onClick={onDelete}>
+                <Trash2 size={15} />
+                Elimina {profile.name}
+              </button>
+              <button type="button" className="text-button" onClick={onCalibrate}>
+                <Crosshair size={15} />
+                Calibra
+                <small>
+                  {profile.preferences.calibration ? 'Calibrazione salvata' : 'Movimento standard'}
+                </small>
+              </button>
+            </>
+          )}
           <button type="button" className="button secondary" onClick={onClose}>
             Annulla
           </button>
