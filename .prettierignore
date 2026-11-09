@@ -1,0 +1,8 @@
+node_modules
+dist
+public/vendor
+public/models
+package-lock.json
+test-results
+playwright-report
+*.sha256

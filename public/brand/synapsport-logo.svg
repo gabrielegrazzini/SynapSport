@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 105">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path
+      d="M16 45C22 54 26 62 19 74L9 89M21 59L34 77M5 38C12 47 20 48 29 43"
+      stroke="#ff3634"
+      stroke-width="11"
+    />
+    <path
+      d="M37 33C33 43 29 52 30 59L42 74M21 41C36 42 45 31 47 17"
+      stroke="#ffca08"
+      stroke-width="12"
+    />
+    <path
+      d="M67 34C63 45 59 51 63 62L75 77M48 36C62 46 80 30 83 13"
+      stroke="#009ff3"
+      stroke-width="12"
+    />
+    <path
+      d="M51 53C45 62 44 72 39 89M48 68C61 66 68 79 72 89M37 46C44 50 49 51 56 50"
+      stroke="#40c438"
+      stroke-width="12"
+    />
+  </g>
+  <circle cx="33" cy="18" r="9" fill="#ffca08" />
+  <circle cx="65" cy="17" r="9" fill="#009ff3" />
+  <!-- Keep adjacent letters together: whitespace between SVG text spans is visible. -->
+  <!-- prettier-ignore -->
+  <text x="104" y="62" font-family="'Trebuchet MS',Arial,sans-serif" font-size="55" font-weight="800" letter-spacing="-2" fill="#11154f">Synap<tspan fill="#ff625b">S</tspan><tspan fill="#ff8840">p</tspan><tspan fill="#ffca08">o</tspan><tspan fill="#40c438">r</tspan><tspan fill="#009ff3">t</tspan></text>
+  <text
+    x="107"
+    y="88"
+    font-family="'Trebuchet MS',Arial,sans-serif"
+    font-size="18.2"
+    letter-spacing="-.35"
+    fill="#11154f"
+  >
+    Imparare in movimento. Insieme.
+  </text>
+</svg>

@@ -1,0 +1,64 @@
+export type Point = { x: number; y: number };
+export type Calibration = {
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  savedAt: string;
+};
+export type Preferences = {
+  arm: 'left' | 'right';
+  seated: boolean;
+  releaseMode: 'button' | 'gesture' | 'dwell';
+  sensitivity: number;
+  drawThreshold: number;
+  releaseThreshold: number;
+  holdMs: number;
+  dwellMs: number;
+  timer: boolean;
+  timerSeconds: number;
+  reducedMotion: boolean;
+  sound: boolean;
+  speech: boolean;
+  simplified: boolean;
+  calibration: Calibration | null;
+};
+export type Profile = { id: string; name: string; color: string; preferences: Preferences };
+export type Group = { id: string; name: string; profileIds: string[] };
+export type QuestionVersion = { text: string; approved: boolean };
+export type Question = {
+  id: string;
+  type: 'true_false';
+  standard: QuestionVersion;
+  simplified?: QuestionVersion;
+  correct: boolean;
+  explanation: string;
+};
+export type Quiz = { id: string; title: string; questions: Question[] };
+export type Team = { id: string; name: string; color: string; playerIds: string[] };
+export type PairHistory = { id: string; playedAt: string; teams: string[][] };
+export type Turn = { teamId: string; playerId: string; questionId: string };
+export type MatchPhase = 'preparation' | 'playing' | 'paused' | 'feedback' | 'finished';
+export type ShotResult = { answer: boolean | null; correct: boolean; points: number };
+export type Match = {
+  id: string;
+  teams: Team[];
+  turns: Turn[];
+  questions: Question[];
+  turnIndex: number;
+  phase: MatchPhase;
+  scores: Record<string, number>;
+  lastResult: ShotResult | null;
+  pauseReason: string | null;
+};
+export type LocalData = {
+  version: 1;
+  profiles: Profile[];
+  groups: Group[];
+  quizzes: Quiz[];
+  history: PairHistory[];
+  match: Match | null;
+};
+export const uid = () => crypto.randomUUID();
+export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+export const TEAM_COLORS = ['#285c49', '#346ca2', '#a44e26', '#7654a0', '#a62f60', '#64712b'];
