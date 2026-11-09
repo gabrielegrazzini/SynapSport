@@ -7,7 +7,8 @@ type SplashScreenProps = {
   onFinish: () => void;
 };
 
-const DISPLAY_TIME = 1000;
+// I rimbalzi finiscono a circa 0,85 s: il logo resta visibile, poi sfuma (ultimi 250 ms).
+const DISPLAY_TIME = 2200;
 
 function prefersReducedMotion() {
   return (
