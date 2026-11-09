@@ -45,6 +45,12 @@ I test browser usano `/usr/bin/chromium` nell’ambiente cloud. Su un altro PC i
 
 Risultati e limiti delle prove eseguite: [docs/validation.md](docs/validation.md).
 
+## Pubblicazione su Cloudflare Workers
+
+Il repository include `wrangler.jsonc` con nome `synapsport`, data di compatibilità e cartella degli asset `dist`. In Workers Builds, usa `npm run build` come comando di build e `npx wrangler deploy` come comando di deploy. Per le versioni di anteprima usa `npx wrangler versions upload`. Anche i comandi già configurati con `--assets=./dist` sono compatibili. Seleziona `main` come branch di produzione e Node.js 24 per la build.
+
+Ogni push sul branch collegato avvia il deploy automatico quando l’integrazione GitHub è abilitata. Le credenziali sono gestite da Cloudflare: non inserirle nel repository.
+
 ## Struttura dell’app
 
 Il menu laterale ha tre voci:
