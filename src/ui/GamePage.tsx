@@ -34,6 +34,7 @@ import {
 } from '../modules/turns/match';
 import { ArcheryField } from './ArcheryField';
 import { RunnerField } from './RunnerField';
+import { CameraPip } from './CameraPip';
 import { Results } from './Results';
 import { PageHeading, Tag } from './shared';
 
@@ -375,6 +376,7 @@ export function GamePage({
               </div>
             )}
             <div className="game-stage">
+              <CameraPip sensors={sensors} />
               {runner && match ? (
                 <>
                   <RunnerField

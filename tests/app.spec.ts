@@ -40,11 +40,9 @@ async function onlyArchery(page: Page, names: string[]) {
     await page.getByRole('button', { name: 'Salva preferenze' }).click();
   }
 }
-async function useCamera(page: Page, name: string) {
-  await navigate(page, 'Profili');
-  await openProfile(page, name);
-  await page.getByLabel('Usa la webcam').check();
-  await page.getByRole('button', { name: 'Salva preferenze' }).click();
+async function useCamera(page: Page) {
+  // Levetta unica nel menu laterale: vale per tutti i giocatori.
+  await page.getByRole('switch', { name: 'Webcam' }).check();
 }
 // Durante la partita il SynapBand si gestisce da Impostazioni → Sensori e dispositivi.
 async function inSensors(page: Page, button: string) {
@@ -281,9 +279,9 @@ test('permesso webcam negato: messaggio comprensibile e alternativa manuale', as
     });
   });
   await page.goto('/');
-  await useCamera(page, 'Sofia');
+  await useCamera(page);
   await startMatch(page, ['Sofia'], 1, 1);
-  // La webcam si accende nel turno di chi la usa; l'errore compare nel riquadro del turno.
+  // Con la levetta accesa l'errore della webcam compare nel riquadro del turno.
   await expect(page.getByRole('alert')).toContainText('Permesso negato');
   await page.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeEnabled();
@@ -352,8 +350,8 @@ test('webcam senza una persona: il modello locale parte ma non autorizza il tiro
     };
   });
   await page.goto('/');
-  // La webcam si sceglie nel profilo e si accende nel turno di quella persona.
-  await useCamera(page, 'Sofia');
+  // La webcam si accende dalla levetta nel menu laterale.
+  await useCamera(page);
   await startMatch(page, ['Sofia'], 1, 1);
   await expect(page.getByText('Cerca il braccio nell’inquadratura')).toBeVisible({
     timeout: 30000,

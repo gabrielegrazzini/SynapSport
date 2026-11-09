@@ -3,6 +3,8 @@ import { clamp } from '../../core/types';
 import type { MotionInput, MotionSample } from './contracts';
 
 export type CameraState = 'off' | 'loading' | 'ready' | 'error';
+/** Punto del corpo trovato da MediaPipe: coordinate normalizzate dell'immagine e visibilità. */
+export type BodyPoint = { x: number; y: number; visibility: number };
 export class CameraInput implements MotionInput {
   private landmarker: PoseLandmarker | null = null;
   private video: HTMLVideoElement | null = null;
@@ -11,6 +13,8 @@ export class CameraInput implements MotionInput {
   private sample: MotionSample | null = null;
   private generation = 0;
   private previousTime = -1;
+  // Tutti i 33 punti dell'ultimo fotogramma, per disegnare lo scheletro nel riquadro webcam.
+  private landmarks: BodyPoint[] | null = null;
   arm: 'left' | 'right' = 'right';
   onState?: (state: CameraState, stream: MediaStream | null, message: string | null) => void;
 
@@ -100,8 +104,10 @@ export class CameraInput implements MotionInput {
       const points = result.landmarks[0];
       if (!points) {
         this.sample = null;
+        this.landmarks = null;
         return;
       }
+      this.landmarks = points.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 0 }));
       const left = this.arm === 'left';
       const shoulder = points[left ? 11 : 12];
       const elbow = points[left ? 13 : 14];
@@ -136,6 +142,10 @@ export class CameraInput implements MotionInput {
   latest() {
     return this.sample;
   }
+  /** Ultimi punti del corpo (null se nessuna persona è visibile o la webcam è spenta). */
+  latestLandmarks() {
+    return this.landmarks;
+  }
   stop() {
     this.generation++;
     if (this.timer) clearInterval(this.timer);
@@ -151,6 +161,7 @@ export class CameraInput implements MotionInput {
     if (this.video) this.video.srcObject = null;
     this.video = null;
     this.sample = null;
+    this.landmarks = null;
     this.previousTime = -1;
     this.onState?.('off', null, null);
   }

@@ -7,8 +7,8 @@ type SplashScreenProps = {
   onFinish: () => void;
 };
 
-// I rimbalzi finiscono a circa 0,85 s: il logo resta visibile, poi sfuma (ultimi 250 ms).
-const DISPLAY_TIME = 2200;
+// Rimbalzi veloci (circa 0,6 s), le palle sfumano entro 1 s, poi resta la scritta SynapSport
+// finché non si clicca o si preme Invio, Esc o la barra spaziatrice.
 
 function prefersReducedMotion() {
   return (
@@ -27,10 +27,12 @@ export function SplashScreen({ reducedMotion, onFinish }: SplashScreenProps) {
   const splashStartedAt = useRef(performance.now());
   const finished = useRef(false);
 
+  // Al clic la schermata sfuma (250 ms) e poi si chiude.
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
-    onFinish();
+    setExiting(true);
+    window.setTimeout(onFinish, 250);
   }, [onFinish]);
 
   useEffect(() => {
@@ -108,8 +110,6 @@ export function SplashScreen({ reducedMotion, onFinish }: SplashScreenProps) {
   };
 
   useEffect(() => {
-    const exitTimer = window.setTimeout(() => setExiting(true), DISPLAY_TIME - 250);
-    const finishTimer = window.setTimeout(finish, DISPLAY_TIME);
     const skipWithKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
@@ -118,8 +118,6 @@ export function SplashScreen({ reducedMotion, onFinish }: SplashScreenProps) {
     };
     window.addEventListener('keydown', skipWithKey);
     return () => {
-      window.clearTimeout(exitTimer);
-      window.clearTimeout(finishTimer);
       window.removeEventListener('keydown', skipWithKey);
     };
   }, [finish]);
@@ -161,6 +159,7 @@ export function SplashScreen({ reducedMotion, onFinish }: SplashScreenProps) {
           {soundEnabled && !soundBlocked ? <Volume2 size={19} /> : <VolumeX size={19} />}
         </button>
       )}
+      <p className="splash-hint">Tocca per iniziare</p>
       <img
         className="splash-logo"
         src="/brand/synapsport-logo.svg"

@@ -35,6 +35,40 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  /* Rimbalzi veloci, poi le palle sfumano e resta solo la scritta SynapSport. */
+  animation: splash-bubbles-out 300ms ease-in 650ms forwards;
+}
+
+.splash-hint {
+  position: absolute;
+  z-index: 3;
+  bottom: 12%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: #54627e;
+  animation: splash-hint-in 400ms ease-out 1000ms both;
+}
+
+.splash-screen-static .splash-hint {
+  animation: none;
+}
+
+@keyframes splash-hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes splash-bubbles-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 
 .splash-bubble {
@@ -83,7 +117,7 @@
     #ffca08 55%,
     #e8a900 100%
   );
-  animation: splash-bounce-yellow 700ms cubic-bezier(0.25, 0.72, 0.3, 1) 0ms both;
+  animation: splash-bounce-yellow 480ms cubic-bezier(0.25, 0.72, 0.3, 1) 0ms both;
 }
 
 .splash-bubble-coral {
@@ -96,7 +130,7 @@
     #ff625b 55%,
     #e44843 100%
   );
-  animation: splash-bounce-coral 700ms cubic-bezier(0.25, 0.72, 0.3, 1) 45ms both;
+  animation: splash-bounce-coral 480ms cubic-bezier(0.25, 0.72, 0.3, 1) 30ms both;
 }
 
 .splash-bubble-green {
@@ -109,7 +143,7 @@
     #40c438 55%,
     #269a30 100%
   );
-  animation: splash-bounce-green 700ms cubic-bezier(0.25, 0.72, 0.3, 1) 90ms both;
+  animation: splash-bounce-green 480ms cubic-bezier(0.25, 0.72, 0.3, 1) 60ms both;
 }
 
 .splash-bubble-blue {
@@ -122,7 +156,7 @@
     #0a7cf0 55%,
     #075fc0 100%
   );
-  animation: splash-bounce-blue 700ms cubic-bezier(0.25, 0.72, 0.3, 1) 135ms both;
+  animation: splash-bounce-blue 480ms cubic-bezier(0.25, 0.72, 0.3, 1) 90ms both;
 }
 
 .splash-audio {

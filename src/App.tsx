@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Settings,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { loadData, initialData, saveData, STORAGE_KEY } from './core/storage';
@@ -61,7 +62,8 @@ function exitFullscreen() {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  // La schermata del logo aspetta un clic; nei test automatici (navigator.webdriver) si salta.
+  const [showSplash, setShowSplash] = useState(() => !navigator.webdriver);
   // Funzione stabile: se cambiasse a ogni aggiornamento (i sensori aggiornano la pagina di
   // continuo) i timer della schermata del logo ripartirebbero sempre e non si chiuderebbe da sola.
   const hideSplash = useCallback(() => setShowSplash(false), []);
@@ -109,9 +111,21 @@ export default function App() {
   const sensors = useSensors((calibrationProfile ?? activeProfile).preferences);
   // La webcam segue il profilo di chi gioca: si accende nel suo turno se il profilo la usa,
   // altrimenti si gioca con pulsanti, frecce e mouse.
-  const wantsCamera = activeProfile.preferences.camera;
+  // Interruttore unico nel menu: se la webcam è accesa, vale per tutti i giocatori.
+  const [webcamOn, setWebcamOn] = useState(() => {
+    try {
+      return localStorage.getItem('synapsport.webcam') === '1';
+    } catch {
+      return false;
+    }
+  });
   useEffect(() => {
-    if (wantsCamera) {
+    try {
+      localStorage.setItem('synapsport.webcam', webcamOn ? '1' : '0');
+    } catch {
+      /* archivio non disponibile */
+    }
+    if (webcamOn) {
       sensors.setSource('camera');
       if (sensors.cameraState === 'off' || sensors.cameraState === 'error')
         void sensors.camera.start();
@@ -119,9 +133,22 @@ export default function App() {
       sensors.camera.stop();
       sensors.setSource('manual');
     }
-    // Solo al cambio di giocatore o di preferenza, non a ogni aggiornamento dei sensori.
+    // Solo quando si sposta la levetta, non a ogni aggiornamento dei sensori.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProfile.id, wantsCamera]);
+  }, [webcamOn]);
+  const webcamSwitch = (
+    <label className="webcam-switch">
+      <Video size={18} />
+      <span>Webcam</span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label="Webcam"
+        checked={webcamOn}
+        onChange={(e) => setWebcamOn(e.target.checked)}
+      />
+    </label>
+  );
   const modalOpen = Boolean(
     calibrationId || help || reset || pendingStart || mobileNav || restart || countdown !== null,
   );
@@ -374,6 +401,7 @@ export default function App() {
               <RotateCcw size={16} />
               Riavvia
             </button>
+            {webcamSwitch}
             <span className="device-badge">
               <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
               SynapBand simulato
@@ -392,6 +420,7 @@ export default function App() {
             <strong>{navigation.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
+            {webcamSwitch}
             <span className="device-badge">
               <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
               SynapBand simulato

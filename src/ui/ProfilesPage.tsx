@@ -175,12 +175,6 @@ function ProfileEditor({
         <div className="form-grid preferences-grid">
           <section>
             <h3>Il movimento</h3>
-            <Toggle
-              label="Usa la webcam"
-              description="Nel suo turno si accende la webcam: si gioca muovendo il braccio. Spenta: pulsanti, frecce e mouse."
-              checked={p.camera}
-              onChange={(v) => pref('camera', v)}
-            />
             <label>
               Braccio utilizzato
               <select

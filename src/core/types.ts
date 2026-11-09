@@ -9,7 +9,6 @@ export type Calibration = {
 export type Preferences = {
   arm: 'left' | 'right';
   /** Gioca con la webcam: il turno di questa persona accende la webcam, altrimenti controlli manuali. */
-  camera: boolean;
   seated: boolean;
   releaseMode: 'button' | 'gesture' | 'dwell';
   sensitivity: number;

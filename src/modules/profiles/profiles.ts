@@ -2,7 +2,6 @@ import { GAME_MODES, type LocalData, type Preferences, type Profile } from '../.
 
 export const defaultPreferences = (): Preferences => ({
   arm: 'right',
-  camera: false,
   seated: true,
   releaseMode: 'button',
   sensitivity: 1,

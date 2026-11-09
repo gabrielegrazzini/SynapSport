@@ -15,7 +15,6 @@ const calibration = z
   .refine((c) => c.xMax - c.xMin >= 0.025 && c.yMax - c.yMin >= 0.025);
 const preferencesSchema = z.object({
   arm: z.enum(['left', 'right']),
-  camera: z.boolean().default(false),
   seated: z.boolean(),
   releaseMode: z.enum(['button', 'gesture', 'dwell']),
   sensitivity: z.number().min(0.5).max(3),

@@ -883,3 +883,125 @@ textarea:focus-visible,
   grid-template-columns: minmax(0, 1fr) !important;
   max-width: 820px;
 }
+
+/* Riquadro webcam in partita, con lo scheletro di MediaPipe */
+.camera-pip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  margin: 0;
+  width: clamp(140px, 17%, 220px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--navy);
+  border: 3px solid #ffffff;
+  box-shadow: 0 8px 20px rgb(17 21 79 / 30%);
+}
+.camera-pip-frame {
+  position: relative;
+  aspect-ratio: 4 / 3;
+}
+/* Video e punti a specchio, come guardarsi allo specchio. */
+.camera-pip video,
+.camera-pip canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+.camera-pip figcaption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.camera-pip figcaption.warn .status-dot {
+  background: var(--yellow);
+}
+.camera-pip figcaption.ok .status-dot {
+  background: var(--green);
+}
+/* Su schermi stretti il riquadro sta sopra il campo, per non coprire la domanda. */
+@media (max-width: 1000px) {
+  .camera-pip {
+    position: static;
+    width: 160px;
+    margin: 8px auto;
+  }
+}
+
+/* Nella corsa la domanda lascia spazio al riquadro webcam in alto a destra. */
+@media (min-width: 1001px) {
+  .runner-question {
+    width: min(60%, 640px);
+  }
+}
+
+/* ===== Interruttore webcam (barra in alto, anche durante il gioco) ===== */
+.webcam-switch {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--navy, #1f2430);
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+.webcam-switch input {
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid #1f2430;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.2s;
+  flex: none;
+}
+.webcam-switch input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid #1f2430;
+  border-radius: 50%;
+  background: transparent;
+  transition:
+    transform 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+.webcam-switch input:checked {
+  border-color: #22b573;
+}
+.webcam-switch input:checked::after {
+  transform: translateX(20px);
+  border-color: #22b573;
+  background: #22b573;
+}
+.webcam-switch input:focus-visible {
+  outline: 3px solid #2f6fed;
+  outline-offset: 2px;
+}
+.immersive-bar .webcam-switch {
+  margin-left: auto;
+}
+.immersive-bar .webcam-switch + .device-badge {
+  margin-left: 12px;
+}
+.immersive-bar .webcam-switch svg {
+  max-height: 18px;
+}
