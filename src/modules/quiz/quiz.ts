@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Question, Quiz } from '../../core/types';
 import { uid } from '../../core/types';
-import ingleseFrutti from '../../content/inglese-frutti.json';
-import primaGuerraMondiale from '../../content/prima-guerra-mondiale.json';
+import ingleseFrutti from '../../content/inglese-frutti.json' with { type: 'json' };
+import primaGuerraMondiale from '../../content/prima-guerra-mondiale.json' with { type: 'json' };
 
 const versionSchema = z.object({
   text: z.string().trim().min(1).max(1500),

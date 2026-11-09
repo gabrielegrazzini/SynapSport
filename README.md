@@ -89,7 +89,7 @@ I quattro profili iniziali sono esempi modificabili. Le domande dimostrative son
 ## Webcam: come farla funzionare
 
 1. Usa **Chrome** (o Edge) e apri l’app da **http://localhost:5173**: la webcam funziona solo su localhost o HTTPS.
-2. In **Gioca → Argomento e turni**, nel riquadro **La webcam**, premi **Attiva webcam** e consenti l’accesso quando il browser lo chiede. Lo stesso pulsante c’è in Impostazioni → Sensori e dispositivi.
+2. In **Impostazioni → Sensori e dispositivi → Fotocamera**, premi **Attiva webcam** e consenti l’accesso per provare l’inquadratura. Per usarla in partita, apri il profilo in Impostazioni e attiva **Usa la webcam**: nel turno di quella persona apparirà anche l’anteprima video.
 3. Mettiti a **1–2 metri**, con spalla, gomito e polso del braccio scelto nel profilo ben inquadrati e con buona luce davanti (non in controluce). Il riquadro dice “Ti vedo” quando il tracciamento è valido.
 4. Se il browser aveva negato il permesso: icona della videocamera nella barra degli indirizzi → Consenti → ricarica la pagina. Su Mac controlla anche Impostazioni di Sistema → Privacy e sicurezza → Fotocamera → Chrome.
 

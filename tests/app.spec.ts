@@ -358,9 +358,27 @@ test('webcam senza una persona: il modello locale parte ma non autorizza il tiro
   await expect(page.getByText('Cerca il braccio nell’inquadratura')).toBeVisible({
     timeout: 30000,
   });
+  await expect(page.getByLabel('Anteprima webcam dal vivo')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeEnabled();
+});
+
+test('fotocamera raggiungibile dalle impostazioni con gestione del permesso negato', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('Permission denied', 'NotAllowedError');
+    };
+  });
+  await page.goto('/');
+  await navigate(page, 'Sensori e dispositivi');
+  const camera = page.getByRole('region', { name: 'Prova della fotocamera' });
+  await camera.getByRole('button', { name: 'Attiva webcam', exact: true }).click();
+  await expect(camera.getByRole('alert')).toContainText('Permesso negato');
+  await camera.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
+  await expect(camera.getByText('Senza webcam', { exact: true })).toBeVisible();
 });
 
 test('il profilo attivo applica parole semplici, movimento ridotto e rilascio per mira stabile', async ({
