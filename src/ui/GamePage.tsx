@@ -37,6 +37,7 @@ import { RunnerField } from './RunnerField';
 import { CameraPip } from './CameraPip';
 import { Results } from './Results';
 import { PageHeading, Tag } from './shared';
+import { CameraPanel } from './CameraPanel';
 
 type Props = {
   match: Match | null;
@@ -323,6 +324,11 @@ export function GamePage({
             ? 'Prenditi il tuo tempo. Qui conta partecipare.'
             : 'Un gioco di squadra, al ritmo di ognuno. Pronti a fare centro?'}
         </PageHeading>
+      )}
+      {sensors.source === 'camera' && (
+        <div className="camera-monitor">
+          <CameraPanel sensors={sensors} profile={profile} showMessage={false} />
+        </div>
       )}
       <div className="game-layout">
         <div className="game-main">

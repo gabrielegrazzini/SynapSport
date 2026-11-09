@@ -9,11 +9,13 @@ export function CameraPanel({
   profile,
   team,
   turnKey,
+  showMessage = true,
 }: {
   sensors: Sensors;
-  profile: Profile;
+  profile?: Profile;
   team?: Team;
   turnKey?: string;
+  showMessage?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const playerName = useRef<HTMLHeadingElement>(null);
@@ -26,18 +28,25 @@ export function CameraPanel({
   }, [turnKey]);
   return (
     <section className="card camera-card">
-      <div className="player-heading">
-        <Avatar profile={profile} />
-        <div>
-          <small>È IL TURNO DI</small>
-          <h3 ref={playerName} tabIndex={-1}>
-            {profile.name}
-          </h3>
+      {profile ? (
+        <div className="player-heading">
+          <Avatar profile={profile} />
+          <div>
+            <small>È IL TURNO DI</small>
+            <h3 ref={playerName} tabIndex={-1}>
+              {profile.name}
+            </h3>
+          </div>
+          <span className="team-label" style={{ color: team?.color }}>
+            {team?.name ?? 'Pronti a giocare'}
+          </span>
         </div>
-        <span className="team-label" style={{ color: team?.color }}>
-          {team?.name ?? 'Pronti a giocare'}
-        </span>
-      </div>
+      ) : (
+        <div className="player-heading">
+          <Camera size={22} />
+          <h3>Fotocamera</h3>
+        </div>
+      )}
       <div className="camera-preview">
         {sensors.stream ? (
           <>
@@ -60,7 +69,7 @@ export function CameraPanel({
             <small>Un braccio, anche da seduti.</small>
           </div>
         )}
-        {sensors.source === 'camera' && sensors.stream && (
+        {showMessage && sensors.source === 'camera' && sensors.stream && (
           <span className="tracking-status">
             <ScanLine size={14} />
             {sensors.frame.valid ? 'Movimento rilevato' : 'Cerca il braccio nell’inquadratura'}
@@ -88,12 +97,12 @@ export function CameraPanel({
           {sensors.source === 'camera' ? 'Video reale' : 'Senza webcam'}
         </Tag>
       </div>
-      {sensors.cameraMessage && (
+      {showMessage && sensors.cameraMessage && (
         <p className="inline-error" role="alert">
           {sensors.cameraMessage}
         </p>
       )}
-      {sensors.source === 'camera' && (
+      {showMessage && sensors.source === 'camera' && (
         <button
           className="text-button manual-fallback"
           onClick={() => {

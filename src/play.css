@@ -1092,6 +1092,15 @@ h3,
   visibility: hidden;
 }
 
+.camera-device {
+  max-width: 480px;
+  margin-bottom: 24px;
+}
+.camera-monitor {
+  width: min(100%, 360px);
+  margin: 16px auto;
+}
+
 /* Prova webcam prima della partita */
 .camera-check {
   display: flex;

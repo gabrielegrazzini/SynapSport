@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Radio, Watch, Waves } from 'lucide-react';
 import type { Sensors } from '../modules/sensors/useSensors';
 import { PageHeading, Tag } from './shared';
+import { CameraPanel } from './CameraPanel';
 
 export function SensorsPage({ sensors }: { sensors: Sensors }) {
   // Segnaposto: il collegamento allo smartwatch non è ancora implementato.
@@ -14,6 +15,13 @@ export function SensorsPage({ sensors }: { sensors: Sensors }) {
       </PageHeading>
       <div className="sensor-layout single">
         <div>
+          <section className="camera-device" aria-label="Prova della fotocamera">
+            <CameraPanel sensors={sensors} />
+            <p className="small-note">
+              Prova qui l’inquadratura. Per usarla automaticamente in partita, attiva “Usa la
+              webcam” nelle preferenze del giocatore.
+            </p>
+          </section>
           <section className="card sensor-card">
             <div className="card-title">
               <Waves size={22} />
