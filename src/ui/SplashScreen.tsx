@@ -65,9 +65,7 @@ export function SplashScreen({ reducedMotion, onFinish }: SplashScreenProps) {
         setSoundBlocked(false);
 
         const elapsed = (performance.now() - splashStartedAt.current) / 1000;
-        const impacts = [0.07, 0.28, 0.49, 0.7].filter(
-          (offset) => offset > elapsed + 0.02 && offset < DISPLAY_TIME / 1000,
-        );
+        const impacts = [0.07, 0.28, 0.49, 0.7].filter((offset) => offset > elapsed + 0.02);
         impacts.forEach((offset, index) => {
           const startAt = context.currentTime + Math.max(0.035, offset - elapsed);
           const oscillator = context.createOscillator();
