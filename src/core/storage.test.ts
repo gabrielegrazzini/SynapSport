@@ -71,4 +71,26 @@ describe('profili e persistenza locale', () => {
     data.match.scores = {};
     expect(loadData({ getItem: () => JSON.stringify(data) }).warning).toBeTruthy();
   });
+  it('carica i dati salvati prima della corsa al bivio con valori predefiniti', () => {
+    const data = initialData();
+    data.match = createMatch(
+      generateTeams(
+        data.profiles.map((p) => p.id),
+        2,
+        [],
+      ),
+      data.quizzes[0].questions,
+      8,
+    );
+    const old = JSON.parse(JSON.stringify(data));
+    delete old.match.mode;
+    delete old.match.questionCursor;
+    delete old.match.streak;
+    for (const p of old.profiles) delete p.preferences.runnerSeconds;
+    const restored = loadData({ getItem: () => JSON.stringify(old) });
+    expect(restored.warning).toBe(null);
+    expect(restored.data.match?.mode).toBe('archery');
+    expect(restored.data.match?.questionCursor).toBe(0);
+    expect(restored.data.profiles[0].preferences.runnerSeconds).toBe(6);
+  });
 });

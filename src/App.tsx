@@ -1,39 +1,70 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   BookOpen,
   CircleHelp,
-  Flag,
-  Home,
+  House,
   Menu,
-  ShieldCheck,
+  Pause,
+  Play,
+  RotateCcw,
+  Settings,
   Users,
-  Waves,
   X,
 } from 'lucide-react';
 import { loadData, initialData, saveData, STORAGE_KEY } from './core/storage';
 import type { Calibration, Question, Team } from './core/types';
 import { guestProfile } from './modules/profiles/profiles';
-import { createMatch, defaultRules, transition, type MatchAction } from './modules/turns/match';
+import {
+  createMatch,
+  defaultRules,
+  transition,
+  type GameChoice,
+  type MatchAction,
+} from './modules/turns/match';
 import { useSensors } from './modules/sensors/useSensors';
 import { CalibrationModal } from './ui/CalibrationModal';
 import { GamePage } from './ui/GamePage';
-import { ProfilesPage, type UpdateData } from './ui/ProfilesPage';
-import { TeamsPage } from './ui/TeamsPage';
-import { QuizPage } from './ui/QuizPage';
-import { SensorsPage } from './ui/SensorsPage';
+import { HomePage } from './ui/HomePage';
+import { MaterialsPage } from './ui/MaterialsPage';
+import { PlayPage } from './ui/PlayPage';
+import type { UpdateData } from './ui/ProfilesPage';
+import { SettingsPage } from './ui/SettingsPage';
+import { SplashScreen } from './ui/SplashScreen';
 import { Logo, Modal } from './ui/shared';
 
-type View = 'game' | 'profiles' | 'teams' | 'quiz' | 'sensors';
-const navigation = [
-  { id: 'game', label: 'Campo di gioco', icon: Home },
-  { id: 'profiles', label: 'Gruppi e profili', icon: Users },
-  { id: 'teams', label: 'Squadre e turni', icon: Flag },
+type View = 'home' | 'quiz' | 'play' | 'settings';
+// Menu come nel mockup: Home e Quiz e materiali in alto; Gioca e Impostazioni in basso.
+type NavItem = { id: View; label: string; icon: typeof Users };
+const topNavigation: NavItem[] = [
+  { id: 'home', label: 'Home', icon: House },
   { id: 'quiz', label: 'Quiz e materiali', icon: BookOpen },
-  { id: 'sensors', label: 'Sensori e dispositivi', icon: Waves },
-] as const;
+];
+const bottomNavigation: NavItem[] = [
+  { id: 'play', label: 'Gioca', icon: Play },
+  { id: 'settings', label: 'Impostazioni', icon: Settings },
+];
+const navigation = [...topNavigation, ...bottomNavigation];
+
+function enterFullscreen() {
+  try {
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+  } catch {
+    /* lo schermo intero è facoltativo */
+  }
+}
+function exitFullscreen() {
+  try {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  } catch {
+    /* lo schermo intero è facoltativo */
+  }
+}
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  // Funzione stabile: se cambiasse a ogni aggiornamento (i sensori aggiornano la pagina di
+  // continuo) i timer della schermata del logo ripartirebbero sempre e non si chiuderebbe da sola.
+  const hideSplash = useCallback(() => setShowSplash(false), []);
   const [loaded] = useState(() => {
     try {
       return loadData(window.localStorage);
@@ -46,7 +77,15 @@ export default function App() {
   });
   const [data, setData] = useState(loaded.data);
   const [warning, setWarning] = useState(loaded.warning);
-  const [view, setView] = useState<View>('game');
+  const [view, setView] = useState<View>('home');
+  const [openTopic, setOpenTopic] = useState<string | null>(null);
+  // Gioca si separa dal resto: Home riporta dove si era prima.
+  const homeView = useRef<View>('home');
+  const [restart, setRestart] = useState(false);
+  const [setupKey, setSetupKey] = useState(0);
+  // Una partita salvata si riprende con un clic, non si riapre da sola a schermo intero.
+  const [inGame, setInGame] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [guest, setGuest] = useState(guestProfile);
   const [calibrationId, setCalibrationId] = useState<string | null>(null);
@@ -56,6 +95,7 @@ export default function App() {
     teams: Team[];
     questions: Question[];
     turns: number;
+    games: GameChoice;
   } | null>(null);
   const dirty = useRef(false);
   const savingAllowed = useRef(!loaded.warning);
@@ -67,7 +107,24 @@ export default function App() {
   const calibrationProfile =
     calibrationId === 'guest' ? guest : data.profiles.find((p) => p.id === calibrationId);
   const sensors = useSensors((calibrationProfile ?? activeProfile).preferences);
-  const modalOpen = Boolean(calibrationId || help || reset || pendingStart || mobileNav);
+  // La webcam segue il profilo di chi gioca: si accende nel suo turno se il profilo la usa,
+  // altrimenti si gioca con pulsanti, frecce e mouse.
+  const wantsCamera = activeProfile.preferences.camera;
+  useEffect(() => {
+    if (wantsCamera) {
+      sensors.setSource('camera');
+      if (sensors.cameraState === 'off' || sensors.cameraState === 'error')
+        void sensors.camera.start();
+    } else if (sensors.source === 'camera') {
+      sensors.camera.stop();
+      sensors.setSource('manual');
+    }
+    // Solo al cambio di giocatore o di preferenza, non a ogni aggiornamento dei sensori.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProfile.id, wantsCamera]);
+  const modalOpen = Boolean(
+    calibrationId || help || reset || pendingStart || mobileNav || restart || countdown !== null,
+  );
   const safeRef = useRef({ sensors, blocked: modalOpen });
   safeRef.current = { sensors, blocked: modalOpen };
   const update: UpdateData = useCallback((updater) => {
@@ -153,7 +210,11 @@ export default function App() {
     );
   }, [activeProfile.preferences.reducedMotion]);
   const navigate = (next: View) => {
-    if (next !== 'game')
+    if (next === 'play') {
+      if (view !== 'play') homeView.current = view;
+      enterFullscreen();
+    }
+    if (next !== 'play')
       dispatch({
         type: 'pause',
         reason: 'Sei uscito dal campo. Conferma per riprendere il turno.',
@@ -177,23 +238,70 @@ export default function App() {
       }));
     setCalibrationId(null);
   };
-  const start = (teams: Team[], questions: Question[], turns: number) => {
-    update((d) => ({ ...d, match: createMatch(teams, questions, turns) }));
-    setView('game');
+  // Il gioco di ogni turno è scelto a caso tra quelli permessi dal profilo del giocatore.
+  const gamesFor: GameChoice = (playerId) =>
+    data.profiles.find((p) => p.id === playerId)?.preferences.games ?? guest.preferences.games;
+  const start = (teams: Team[], questions: Question[], turns: number, games: GameChoice) => {
+    update((d) => ({ ...d, match: createMatch(teams, questions, turns, games) }));
+    setView('play');
     setPendingStart(null);
+    setInGame(true);
+    setCountdown(3);
+    enterFullscreen();
   };
-  const requestStart = (teams: Team[], questions: Question[], turns: number) => {
-    if (data.match && data.match.phase !== 'finished') setPendingStart({ teams, questions, turns });
-    else start(teams, questions, turns);
+  const requestStart = (
+    teams: Team[],
+    questions: Question[],
+    turns: number,
+    games: GameChoice = gamesFor,
+  ) => {
+    // Da Gioca si parte sempre: "Riprendi la partita" è in evidenza per chi vuole continuare
+    // quella sospesa, quindi Avanti significa una partita nuova.
+    start(teams, questions, turns, games);
   };
-  const startGuest = () => {
+  const goHome = () => {
+    dispatch({ type: 'pause', reason: 'Partita sospesa. Conferma quando vuoi riprendere.' });
+    setInGame(false);
+    setCountdown(null);
+    exitFullscreen();
+    setView(homeView.current);
+  };
+  const restartMatch = () => {
+    const m = data.match;
+    setRestart(false);
+    if (!m) return;
+    // Stesse squadre, stesse domande, punti a zero e giochi estratti di nuovo.
+    update((d) => ({ ...d, match: createMatch(m.teams, m.questions, m.turns.length, gamesFor) }));
+    setInGame(true);
+    setCountdown(3);
+  };
+  // Conto alla rovescia 3, 2, 1: poi il gioco presenta il giocatore e il minigioco estratto.
+  useEffect(() => {
+    if (countdown === null) return;
+    const timer = setTimeout(() => setCountdown((c) => (c === null || c <= 1 ? null : c - 1)), 900);
+    return () => clearTimeout(timer);
+  }, [countdown]);
+  const finished = data.match?.phase === 'finished';
+  const playMode = view === 'play';
+  const immersive = playMode && inGame && !!data.match && !finished;
+  const playing = immersive && data.match?.phase === 'playing';
+  const paused = immersive && data.match?.phase === 'paused';
+  // A fine partita il conto alla rovescia si chiude e restano i risultati.
+  useEffect(() => {
+    if (!finished) return;
+    setInGame(false);
+    setCountdown(null);
+  }, [finished]);
+  const startGuest = (mode: 'archery' | 'runner' = 'archery') => {
     const quiz = data.quizzes.find((q) => q.id === 'demo');
     const questions = quiz?.questions.filter((q) => q.standard.approved) ?? [];
     if (questions.length)
       requestStart(
         [{ id: 'guest-team', name: 'Squadra ospite', color: '#7654a0', playerIds: ['guest'] }],
         questions,
-        4,
+        // Nella corsa l'ospite ha due corse; nel tiro con l'arco quattro domande.
+        mode === 'runner' ? 2 : 4,
+        mode,
       );
     else navigate('quiz');
   };
@@ -203,7 +311,7 @@ export default function App() {
       <a className="skip-link" href="#main">
         Vai al contenuto
       </a>
-      <aside className={`sidebar ${mobileNav ? 'open' : ''}`}>
+      <aside className={`sidebar ${mobileNav ? 'open' : ''}`} hidden={playMode}>
         <div className="sidebar-logo">
           <Logo />
           <button
@@ -214,57 +322,65 @@ export default function App() {
             <X size={20} />
           </button>
         </div>
-        <p className="sidebar-label">IL TUO SPAZIO</p>
-        <nav aria-label="Navigazione principale">
-          {navigation.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              className={view === id ? 'active' : ''}
-              aria-current={view === id ? 'page' : undefined}
-              onClick={() => navigate(id)}
-            >
-              <Icon size={19} />
-              <span>{label}</span>
-              {view === id && <span className="nav-dot" />}
-            </button>
+        <nav aria-label="Navigazione principale" className="sidebar-nav">
+          {[topNavigation, bottomNavigation].map((items, group) => (
+            <div key={group} className={group ? 'nav-bottom' : 'nav-top'}>
+              {items.map(({ id, label, icon: Icon }) => {
+                const active = view === id;
+                return (
+                  <button
+                    key={id}
+                    className={`${active ? 'active' : ''} ${id === 'play' ? 'nav-play' : ''}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => navigate(id)}
+                  >
+                    <Icon size={20} />
+                    <span>{label}</span>
+                    {active && id !== 'play' && <span className="nav-dot" />}
+                  </button>
+                );
+              })}
+            </div>
           ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="together-card">
-            <img
-              className="together-mark"
-              src="/brand/synapsport-mark.svg"
-              width="48"
-              height="50"
-              alt=""
-              aria-hidden="true"
-            />
-            <h3>
-              Il tuo ritmo.
-              <br />
-              La nostra squadra.
-            </h3>
-            <p>
-              Piccoli movimenti.
-              <br />
-              Grandi scoperte.
-            </p>
-            <span className="tiny-arrow">
-              <ArrowUpRight size={19} />
-            </span>
-          </div>
-          <button className="help-button" onClick={() => setHelp(true)}>
+          <button type="button" className="help-button" onClick={() => setHelp(true)}>
             <CircleHelp size={18} />
             Come si gioca?
           </button>
-          <div className="sidebar-foot">
-            <span className="status-dot" />
-            Versione dimostrativa <span>0.1</span>
-          </div>
-        </div>
+        </nav>
       </aside>
-      <div className="content-shell">
-        <header className="topbar">
+      <div className={`content-shell ${playMode ? 'immersive' : ''}`}>
+        {playMode && (
+          <div className="immersive-bar" role="toolbar" aria-label="Comandi della partita">
+            <button className="button small bar-button bar-home" onClick={goHome}>
+              <House size={16} />
+              Home
+            </button>
+            <button
+              className="button small bar-button bar-pause"
+              disabled={!playing && !paused}
+              onClick={() =>
+                paused
+                  ? dispatch({ type: 'confirm', safe: true })
+                  : dispatch({ type: 'pause', reason: 'Pausa. Riprendi quando volete.' })
+              }
+            >
+              {paused ? <Play size={16} /> : <Pause size={16} />}
+              {paused ? 'Riprendi' : 'Pausa'}
+            </button>
+            <button
+              className="button small bar-button bar-restart"
+              onClick={() => (immersive ? setRestart(true) : setSetupKey((k) => k + 1))}
+            >
+              <RotateCcw size={16} />
+              Riavvia
+            </button>
+            <span className="device-badge">
+              <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
+              SynapBand simulato
+            </span>
+          </div>
+        )}
+        <header className="topbar" hidden={playMode}>
           <button
             className="icon-button mobile-menu"
             aria-label="Apri menu"
@@ -273,25 +389,13 @@ export default function App() {
             <Menu size={22} />
           </button>
           <div className="breadcrumb">
-            Il tuo spazio<span>/</span>
             <strong>{navigation.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
-            <span className="local-badge">
-              <ShieldCheck size={15} />
-              Dati solo in locale
-            </span>
             <span className="device-badge">
               <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
               SynapBand simulato
             </span>
-            <button
-              className="admin-avatar"
-              aria-label="Apri gruppi e profili"
-              onClick={() => navigate('profiles')}
-            >
-              A
-            </button>
           </div>
         </header>
         <main id="main" className="main-content">
@@ -300,34 +404,100 @@ export default function App() {
               {warning}
             </div>
           )}
-          {view === 'game' && (
-            <GamePage
-              match={data.match}
-              profile={activeProfile}
-              sensors={sensors}
-              onPrepare={() => navigate('teams')}
-              onGuest={startGuest}
-              onAction={dispatch}
-              onCalibrate={() => calibrate(activeProfile.id)}
+          {view === 'play' &&
+            ((immersive || finished) && data.match ? (
+              <GamePage
+                match={data.match}
+                profile={activeProfile}
+                sensors={sensors}
+                readyAllowed={countdown === null}
+                onPrepare={() => {
+                  // Dai risultati si torna alla preparazione di una nuova partita.
+                  setInGame(false);
+                  update((d) => ({ ...d, match: null }));
+                }}
+                onGuest={startGuest}
+                onAction={dispatch}
+              />
+            ) : (
+              <>
+                {data.match && data.match.phase !== 'finished' && (
+                  <section className="card resume-card">
+                    <div>
+                      <strong>C’è una partita in corso.</strong>
+                      <span>
+                        Turno {data.match.turnIndex + 1} di {data.match.turns.length}. Punteggi e
+                        domande sono conservati.
+                      </span>
+                    </div>
+                    <button className="button primary" onClick={() => setInGame(true)}>
+                      <Play size={17} />
+                      Riprendi la partita
+                    </button>
+                  </section>
+                )}
+                <PlayPage key={setupKey} data={data} onStart={requestStart} onGuest={startGuest} />
+              </>
+            ))}
+          {view === 'home' && (
+            <HomePage
+              data={data}
+              bandConnected={sensors.bandConnected}
+              onPlay={() => navigate('play')}
+              onResume={() => {
+                navigate('play');
+                setInGame(true);
+              }}
+              onMaterials={() => navigate('quiz')}
+              onOpenTopic={(id) => {
+                setOpenTopic(id);
+                navigate('quiz');
+              }}
+              onSettings={() => navigate('settings')}
             />
           )}
-          {view === 'profiles' && (
-            <ProfilesPage
+          {view === 'quiz' && (
+            <MaterialsPage
               data={data}
               update={update}
+              openId={openTopic}
+              onOpened={() => setOpenTopic(null)}
+            />
+          )}
+          {view === 'settings' && (
+            <SettingsPage
+              data={data}
+              update={update}
+              sensors={sensors}
               onCalibrate={calibrate}
               onReset={() => setReset(true)}
             />
           )}
-          {view === 'teams' && <TeamsPage data={data} onStart={requestStart} />}
-          {view === 'quiz' && <QuizPage data={data} update={update} />}
-          {view === 'sensors' && <SensorsPage sensors={sensors} profile={activeProfile} />}
         </main>
-        <footer className="main-footer">
-          <span>SynapSport · Imparare in movimento. Insieme.</span>
-          <span>Progettato per partecipare.</span>
-        </footer>
       </div>
+      {immersive && countdown !== null && data.match && (
+        <div className="countdown-overlay" role="status" aria-live="assertive">
+          <span key={countdown} className="countdown-number">
+            {countdown}
+          </span>
+        </div>
+      )}
+      {restart && (
+        <Modal title="Ricominciare la partita?" onClose={() => setRestart(false)}>
+          <p>
+            Stesse squadre e stesse domande. I punti tornano a zero e i giochi vengono riestratti.
+          </p>
+          <div className="modal-actions">
+            <button className="button secondary" onClick={() => setRestart(false)}>
+              Annulla
+            </button>
+            <button className="button primary" onClick={restartMatch}>
+              <RotateCcw size={16} />
+              Ricomincia
+            </button>
+          </div>
+        </Modal>
+      )}
       {calibrationId && calibrationProfile && (
         <CalibrationModal
           profile={calibrationProfile}
@@ -339,8 +509,15 @@ export default function App() {
       {help && (
         <Modal title="Un movimento alla volta." onClose={() => setHelp(false)}>
           <ol className="steps-list">
-            <li>Prova subito come ospite, oppure crea un gruppo e prepara le squadre.</li>
-            <li>Passa il SynapBand simulato al giocatore indicato e premi “Sono pronto”.</li>
+            <li>
+              In Impostazioni prepara gruppi e profili (con i giochi adatti a ogni persona). In
+              Gioca scegli chi gioca oggi, genera le squadre, scegli quiz e turni e premi “Inizia
+              partita”. A ogni turno il gioco è scelto a caso tra quelli del profilo.
+            </li>
+            <li>
+              Passa il SynapBand al giocatore indicato: alza la mano per iniziare il turno (o premi
+              “Sono pronto”).
+            </li>
             <li>
               Leggi o ascolta la domanda. Mira a VERO o FALSO e scocca con il pulsante o la barra
               spaziatrice.
@@ -348,6 +525,11 @@ export default function App() {
             <li>
               Puoi attivare la webcam: scegli il braccio nelle preferenze e calibra un movimento
               comodo. Se perdi il tracciamento, il turno si ferma.
+            </li>
+            <li>
+              Nella corsa al bivio sposta il polso a sinistra per VERO o a destra per FALSO: vale la
+              corsia in cui ti trovi al bivio. Con la risposta giusta continui a correre; alla prima
+              porta sbagliata tocca al prossimo giocatore. I punti restano alla squadra.
             </li>
             <li>
               Le squadre si alternano. Ogni risposta corretta vale {defaultRules.pointsPerCorrect}{' '}
@@ -403,12 +585,25 @@ export default function App() {
             </button>
             <button
               className="button primary"
-              onClick={() => start(pendingStart.teams, pendingStart.questions, pendingStart.turns)}
+              onClick={() =>
+                start(
+                  pendingStart.teams,
+                  pendingStart.questions,
+                  pendingStart.turns,
+                  pendingStart.games,
+                )
+              }
             >
               Inizia nuova partita
             </button>
           </div>
         </Modal>
+      )}
+      {showSplash && (
+        <SplashScreen
+          reducedMotion={activeProfile.preferences.reducedMotion}
+          onFinish={hideSplash}
+        />
       )}
     </div>
   );

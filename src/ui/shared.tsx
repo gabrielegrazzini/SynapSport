@@ -27,9 +27,7 @@ export function Avatar({
       className={`avatar ${large ? 'large' : ''}`}
       style={{ background: profile.color }}
       aria-hidden="true"
-    >
-      {profile.name.slice(0, 1).toLocaleUpperCase('it')}
-    </span>
+    />
   );
 }
 export function Tag({

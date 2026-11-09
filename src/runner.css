@@ -1,0 +1,313 @@
+/* Corsa al bivio: stessi token del marchio, la geometria del campo è quella di .archery-field. */
+.runner-field {
+  background: #dff3ff;
+}
+.lane-surface {
+  transition: fill 0.25s ease;
+}
+.lane-true {
+  fill: #d4ecff;
+}
+.lane-true.chosen {
+  fill: #9cd3ff;
+}
+.lane-false {
+  fill: #ffe0de;
+}
+.lane-false.chosen {
+  fill: #ffb6b1;
+}
+.gate-door rect {
+  stroke: #ffffff;
+  stroke-width: 3;
+  transition: stroke 0.2s ease;
+}
+.door-true rect {
+  fill: var(--primary);
+}
+.door-false rect {
+  fill: #c93b35;
+}
+.gate-door text {
+  fill: #ffffff;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+.gate-door.chosen rect {
+  stroke: var(--yellow);
+  stroke-width: 9;
+}
+.gate-door.wrong rect {
+  stroke: var(--navy);
+  stroke-dasharray: 14 8;
+}
+.runner-move {
+  transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.runner,
+.runner .leg,
+.runner .arm {
+  transform-box: fill-box;
+}
+.runner {
+  transform-origin: 50% 100%;
+}
+.running .runner {
+  animation: runner-bob 0.24s ease-in-out infinite alternate;
+}
+.running .runner .leg-left,
+.running .runner .arm-right {
+  animation: runner-step 0.48s ease-in-out infinite alternate;
+}
+.running .runner .leg-right,
+.running .runner .arm-left {
+  animation: runner-step 0.48s ease-in-out infinite alternate-reverse;
+}
+.runner.fallen {
+  transform: rotate(-14deg) translateY(8px);
+}
+@keyframes runner-bob {
+  to {
+    transform: translateY(-5px);
+  }
+}
+@keyframes runner-step {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-12px);
+  }
+}
+.lane-labels {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 52px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.lane-label {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ffffffe8;
+  border: 2px solid transparent;
+}
+.lane-label.true {
+  color: var(--primary-dark);
+  border-color: #9cd3ff;
+}
+.lane-label.false {
+  color: #a3302b;
+  border-color: #ffb6b1;
+}
+.lane-label.chosen {
+  background: var(--yellow);
+  border-color: var(--navy);
+  color: var(--navy);
+}
+.runner-pass {
+  position: absolute;
+  left: 64%;
+  top: 46%;
+  translate: -50% 0;
+  font-size: clamp(28px, 4vw, 52px);
+  font-weight: 900;
+  color: var(--navy);
+  background: var(--yellow);
+  padding: 2px 18px;
+  border-radius: 18px;
+  box-shadow: 0 5px 0 #c99a00;
+  animation: runner-pass 1.2s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes runner-pass {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.08);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-40px) scale(1);
+  }
+}
+.runner-outcome {
+  position: absolute;
+  left: 21%;
+  top: 40%;
+  translate: -50% 0;
+  font-size: clamp(24px, 3.4vw, 44px);
+  font-weight: 900;
+  padding: 6px 22px;
+  border-radius: 20px;
+  border: 3px solid var(--navy);
+  pointer-events: none;
+}
+.runner-outcome.fail {
+  background: #ffffff;
+  color: var(--navy);
+}
+.runner-outcome.finish {
+  background: var(--yellow);
+  color: var(--navy);
+}
+.runner-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: -1;
+}
+/* Nel 3D il "+punti" e l'esito restano, i coriandoli sono nella scena. */
+.runner-3d {
+  background: #c9ecff;
+}
+/* Domanda sopra la pista: in alto al centro, tra il badge della sorgente e il contatore. */
+.runner-question {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(66%, 680px);
+  padding: 10px 12px 12px 18px;
+  background: #fffffff5;
+  border: 2px solid var(--navy);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 #11154f26;
+  z-index: 2;
+  animation: runner-question-in 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.runner-question-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-right: 6px;
+}
+.runner-question-count {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+}
+.runner-question-count b {
+  color: var(--navy);
+  background: var(--pastel-yellow);
+  border: 1px solid #f2d77a;
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 4px;
+}
+/* La domanda occupa il centro in alto: il badge della sorgente scende in basso a sinistra. */
+.archery-field.runner-field .field-badge {
+  top: auto;
+  bottom: 13px;
+}
+.runner-question-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: var(--primary);
+}
+.runner-question-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+.runner-question h2 {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(14px, 1.5vw, 21px);
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--navy);
+}
+.runner-question .icon-button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #b7d7ee;
+  background: #ffffff;
+  color: var(--primary);
+}
+@keyframes runner-question-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+}
+.runner-speech-error {
+  margin: 8px 21px 0;
+}
+/* Senza animazioni il "+punti" resta visibile per un istante invece di dissolversi. */
+.still .runner-pass {
+  opacity: 1;
+}
+.field-caption.waiting {
+  background: var(--yellow);
+  color: var(--navy);
+  font-weight: 800;
+  border-color: var(--navy);
+}
+.guest-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.runner-shortcuts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  .runner-question {
+    width: calc(100% - 24px);
+  }
+}
+@media (max-width: 700px) {
+  .runner-outcome {
+    left: 50%;
+    top: 38%;
+  }
+  /* Sul telefono il campo della corsa è più alto: la domanda non copre la porta. */
+  .archery-field.runner-field {
+    aspect-ratio: 1.05;
+  }
+  .archery-field.runner-field .field-badge {
+    display: none;
+  }
+  .runner-question {
+    top: 8px;
+    padding: 7px 8px 8px 12px;
+    border-radius: 14px;
+  }
+  .runner-question h2 {
+    font-size: 13px;
+  }
+  .runner-question .icon-button {
+    width: 30px;
+    height: 30px;
+  }
+  .game-controls:has(.guest-buttons) {
+    flex-wrap: wrap;
+  }
+  .lane-labels {
+    bottom: 64px;
+  }
+  .lane-label {
+    font-size: 10px;
+    padding: 4px 8px;
+  }
+}

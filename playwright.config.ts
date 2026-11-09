@@ -1,4 +1,10 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
+
+// Nel cloud si usa /usr/bin/chromium; su un altro computer CHROMIUM_PATH oppure il Chromium
+// installato da Playwright (npx playwright install chromium).
+const chromium =
+  process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
 
 export default defineConfig({
   testDir: './tests',
@@ -7,7 +13,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:5173',
     headless: true,
     launchOptions: {
-      executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+      executablePath: chromium,
       args: ['--no-sandbox'],
     },
   },

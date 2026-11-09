@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "title": "Inglese: la frutta",
+  "questions": [
+    {
+      "id": "frutti-1",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"apple\" significa \"mela\"." },
+      "simplified": { "text": "\"Apple\" vuol dire mela." },
+      "correct": true,
+      "explanation": "Apple è la mela: an apple a day keeps the doctor away!"
+    },
+    {
+      "id": "frutti-2",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"pear\" significa \"pesca\"." },
+      "simplified": { "text": "\"Pear\" vuol dire pesca." },
+      "correct": false,
+      "explanation": "Pear è la pera. La pesca in inglese si dice \"peach\"."
+    },
+    {
+      "id": "frutti-3",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"strawberry\" significa \"fragola\"." },
+      "simplified": { "text": "\"Strawberry\" vuol dire fragola." },
+      "correct": true,
+      "explanation": "Strawberry è la fragola: straw significa paglia e berry significa bacca."
+    },
+    {
+      "id": "frutti-4",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"grapes\" significa \"ciliegie\"." },
+      "simplified": { "text": "\"Grapes\" vuol dire ciliegie." },
+      "correct": false,
+      "explanation": "Grapes è l'uva. Le ciliegie in inglese si dicono \"cherries\"."
+    },
+    {
+      "id": "frutti-5",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"lemon\" significa \"limone\"." },
+      "simplified": { "text": "\"Lemon\" vuol dire limone." },
+      "correct": true,
+      "explanation": "Lemon è il limone, giallo e aspro."
+    },
+    {
+      "id": "frutti-6",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"watermelon\" significa \"melone giallo\"." },
+      "simplified": { "text": "\"Watermelon\" vuol dire melone giallo." },
+      "correct": false,
+      "explanation": "Watermelon è l'anguria (o cocomero): water significa acqua, perché è piena d'acqua. Il melone si dice \"melon\"."
+    },
+    {
+      "id": "frutti-7",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"peach\" significa \"pesca\"." },
+      "simplified": { "text": "\"Peach\" vuol dire pesca." },
+      "correct": true,
+      "explanation": "Peach è la pesca. Attenzione a non confonderla con pear, la pera."
+    },
+    {
+      "id": "frutti-8",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"pineapple\" significa \"mela di pino\"." },
+      "simplified": { "text": "\"Pineapple\" vuol dire mela di pino." },
+      "correct": false,
+      "explanation": "Pineapple è l'ananas. Il nome ricorda una pigna (pine) e una mela (apple), ma indica l'ananas."
+    },
+    {
+      "id": "frutti-9",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"cherry\" significa \"ciliegia\"." },
+      "simplified": { "text": "\"Cherry\" vuol dire ciliegia." },
+      "correct": true,
+      "explanation": "Cherry è la ciliegia; al plurale si dice cherries."
+    },
+    {
+      "id": "frutti-10",
+      "type": "true_false",
+      "standard": { "text": "In inglese la parola \"blueberry\" significa \"lampone\"." },
+      "simplified": { "text": "\"Blueberry\" vuol dire lampone." },
+      "correct": false,
+      "explanation": "Blueberry è il mirtillo, una bacca blu. Il lampone si dice \"raspberry\"."
+    },
+    {
+      "id": "frutti-11",
+      "type": "true_false",
+      "standard": {
+        "text": "In inglese \"orange\" indica sia il frutto arancia sia il colore arancione."
+      },
+      "simplified": { "text": "\"Orange\" vuol dire arancia e anche arancione." },
+      "correct": true,
+      "explanation": "Orange è la parola per il frutto e anche per il colore, proprio come in italiano arancia e arancione."
+    },
+    {
+      "id": "frutti-12",
+      "type": "true_false",
+      "standard": {
+        "text": "In inglese la parola \"banana\" si scrive in modo diverso dall'italiano."
+      },
+      "simplified": { "text": "\"Banana\" in inglese si scrive in un altro modo." },
+      "correct": false,
+      "explanation": "Banana si scrive allo stesso modo in inglese e in italiano; cambia solo la pronuncia."
+    }
+  ]
+}

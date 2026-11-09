@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "title": "La Prima guerra mondiale",
+  "questions": [
+    {
+      "id": "ww1-1",
+      "type": "true_false",
+      "standard": { "text": "La Prima guerra mondiale durò dal 1914 al 1918." },
+      "simplified": { "text": "La Prima guerra mondiale ci fu dal 1914 al 1918." },
+      "correct": true,
+      "explanation": "La guerra cominciò nell'estate del 1914 e finì nel novembre del 1918."
+    },
+    {
+      "id": "ww1-2",
+      "type": "true_false",
+      "standard": { "text": "La Prima guerra mondiale cominciò nel 1939." },
+      "simplified": { "text": "La Prima guerra mondiale iniziò nel 1939." },
+      "correct": false,
+      "explanation": "Nel 1939 cominciò la Seconda guerra mondiale. La Prima iniziò nel 1914."
+    },
+    {
+      "id": "ww1-3",
+      "type": "true_false",
+      "standard": {
+        "text": "La scintilla della guerra fu l'uccisione dell'arciduca Francesco Ferdinando d'Austria a Sarajevo."
+      },
+      "simplified": {
+        "text": "La guerra iniziò dopo l'uccisione di un principe austriaco a Sarajevo."
+      },
+      "correct": true,
+      "explanation": "L'arciduca Francesco Ferdinando, erede al trono d'Austria-Ungheria, fu ucciso a Sarajevo il 28 giugno 1914."
+    },
+    {
+      "id": "ww1-4",
+      "type": "true_false",
+      "standard": {
+        "text": "L'Italia entrò in guerra fin dal primo giorno, nell'estate del 1914."
+      },
+      "simplified": { "text": "L'Italia combatté subito, già dal 1914." },
+      "correct": false,
+      "explanation": "All'inizio l'Italia rimase neutrale. Entrò in guerra il 24 maggio 1915."
+    },
+    {
+      "id": "ww1-5",
+      "type": "true_false",
+      "standard": {
+        "text": "L'Italia combatté a fianco di Francia, Regno Unito e Russia, contro l'Austria-Ungheria."
+      },
+      "simplified": { "text": "L'Italia combatté contro l'Austria-Ungheria." },
+      "correct": true,
+      "explanation": "Con il Patto di Londra del 1915 l'Italia si schierò con l'Intesa (Francia, Regno Unito, Russia) contro gli Imperi centrali."
+    },
+    {
+      "id": "ww1-6",
+      "type": "true_false",
+      "standard": {
+        "text": "Molti soldati combatterono nelle trincee, lunghi fossati scavati nel terreno."
+      },
+      "simplified": { "text": "I soldati stavano nelle trincee, fossati scavati nella terra." },
+      "correct": true,
+      "explanation": "Fu una \"guerra di trincea\": i fronti restavano fermi per mesi e i soldati vivevano in condizioni durissime."
+    },
+    {
+      "id": "ww1-7",
+      "type": "true_false",
+      "standard": {
+        "text": "Nella battaglia di Caporetto, nel 1917, l'Italia ottenne una grande vittoria."
+      },
+      "simplified": { "text": "A Caporetto l'Italia vinse." },
+      "correct": false,
+      "explanation": "Caporetto (ottobre 1917) fu una pesante sconfitta italiana: ancora oggi \"una Caporetto\" indica una disfatta."
+    },
+    {
+      "id": "ww1-8",
+      "type": "true_false",
+      "standard": {
+        "text": "Dopo Caporetto l'esercito italiano riuscì a fermare il nemico sul fiume Piave."
+      },
+      "simplified": { "text": "Gli italiani fermarono il nemico sul fiume Piave." },
+      "correct": true,
+      "explanation": "Sul Piave l'esercito italiano resistette e nel 1918 respinse l'offensiva austro-ungarica."
+    },
+    {
+      "id": "ww1-9",
+      "type": "true_false",
+      "standard": { "text": "Gli Stati Uniti entrarono in guerra nel 1917." },
+      "simplified": { "text": "Gli Stati Uniti iniziarono a combattere nel 1917." },
+      "correct": true,
+      "explanation": "Gli Stati Uniti entrarono in guerra nell'aprile del 1917, a fianco dell'Intesa."
+    },
+    {
+      "id": "ww1-10",
+      "type": "true_false",
+      "standard": { "text": "Durante la Prima guerra mondiale fu usata la bomba atomica." },
+      "simplified": { "text": "Nella Prima guerra mondiale ci fu la bomba atomica." },
+      "correct": false,
+      "explanation": "La bomba atomica fu usata solo nel 1945, alla fine della Seconda guerra mondiale."
+    },
+    {
+      "id": "ww1-11",
+      "type": "true_false",
+      "standard": {
+        "text": "Per l'Italia la guerra finì il 4 novembre 1918, con l'armistizio di Villa Giusti."
+      },
+      "simplified": { "text": "Per l'Italia la guerra finì il 4 novembre 1918." },
+      "correct": true,
+      "explanation": "Dopo la battaglia di Vittorio Veneto, l'armistizio di Villa Giusti entrò in vigore il 4 novembre 1918."
+    },
+    {
+      "id": "ww1-12",
+      "type": "true_false",
+      "standard": { "text": "Alla fine della guerra la Germania risultò tra i paesi vincitori." },
+      "simplified": { "text": "La Germania vinse la guerra." },
+      "correct": false,
+      "explanation": "La Germania fu sconfitta: firmò l'armistizio l'11 novembre 1918 e poi il Trattato di Versailles nel 1919."
+    }
+  ]
+}
