@@ -1,4 +1,4 @@
-import { Activity, Camera, Keyboard, Link, Radio, Waves } from 'lucide-react';
+import { Activity, Camera, Keyboard, Link, Radio, Watch, Waves } from 'lucide-react';
 import type { Profile } from '../core/types';
 import type { Sensors } from '../modules/sensors/useSensors';
 import { CameraPanel } from './CameraPanel';
@@ -129,6 +129,40 @@ export function SensorsPage({ sensors, profile }: { sensors: Sensors; profile: P
                     : 'riprova'}
               </p>
             )}
+          </section>
+          <section className="card sensor-card smartwatch-card">
+            <div className="card-title">
+              <Watch size={22} />
+              <h2>Smartwatch Samsung</h2>
+              <Tag tone="muted">Dispositivo dimostrativo</Tag>
+            </div>
+            <div className="smartwatch-content">
+              <img
+                src="/brand/galaxy-watch8.jpg"
+                alt="Illustrazione di uno smartwatch Samsung con quadrante digitale"
+                width="184"
+                height="184"
+              />
+              <div className="smartwatch-details">
+                <p>
+                  Esempio di smartwatch Galaxy Watch: dispositivo indossabile mostrato a scopo
+                  illustrativo.
+                </p>
+                <div className="sensor-connection smartwatch-status">
+                  <span className="status-dot off" />
+                  <strong>Non collegato · solo anteprima</strong>
+                </div>
+                <ul className="smartwatch-specs">
+                  <li>Schermo AMOLED touch</li>
+                  <li>Sensori di movimento e frequenza cardiaca</li>
+                  <li>Connessione Bluetooth (non attiva)</li>
+                </ul>
+              </div>
+            </div>
+            <p className="small-note">
+              Questa scheda è statica: non avvia associazioni, non legge dati e non controlla il
+              gioco.
+            </p>
           </section>
           <section className="card sensor-card">
             <h3>Una fusione continua, trasparente.</h3>

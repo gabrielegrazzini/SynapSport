@@ -2019,6 +2019,47 @@ summary {
   color: var(--muted);
   margin: 13px 0;
 }
+.smartwatch-content {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  margin: 14px 0;
+  padding: 15px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(120deg, #f1f8ff, #fbfdff);
+}
+.smartwatch-content > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.smartwatch-details > p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.smartwatch-status {
+  margin: 12px 0;
+}
+.smartwatch-status strong {
+  flex: initial;
+}
+.smartwatch-specs {
+  margin: 0;
+  padding-left: 17px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.9;
+}
+@media (max-width: 700px) {
+  .smartwatch-content {
+    grid-template-columns: minmax(95px, 130px) minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px;
+  }
+}
 .source-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
