@@ -1,5 +1,7 @@
 # SynapSport
 
+Questo progetto è distribuito sotto licenza **GNU General Public License v3.0 (GPL-3.0-only)**. Consulta [LICENSE](LICENSE) per il testo completo.
+
 **Imparare in movimento. Insieme.**
 
 Prima versione locale di una web app inclusiva: un quiz Vero/Falso diventa un tiro con l’arco, con punteggi di squadra e un ritmo personale. Si gioca subito senza webcam né hardware.
