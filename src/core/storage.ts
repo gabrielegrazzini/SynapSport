@@ -16,7 +16,7 @@ const calibration = z
 const preferencesSchema = z.object({
   arm: z.enum(['left', 'right']),
   seated: z.boolean(),
-  releaseMode: z.enum(['button', 'gesture', 'dwell']),
+  releaseMode: z.enum(['button', 'gesture', 'dwell', 'bow']),
   sensitivity: z.number().min(0.5).max(3),
   drawThreshold: z.number().min(0.4).max(0.95),
   releaseThreshold: z.number().min(0.05).max(0.35),

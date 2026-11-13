@@ -198,7 +198,8 @@ function ProfileEditor({
                 onChange={(e) => pref('releaseMode', e.target.value as Preferences['releaseMode'])}
               >
                 <option value="button">Pulsante o barra spaziatrice</option>
-                <option value="gesture">Piega e distendi il braccio</option>
+                <option value="bow">Arco: apri la mano che tende la corda</option>
+                <option value="gesture">Piega e distendi il braccio (alternativa)</option>
                 <option value="dwell">Mantieni la mira sul bersaglio</option>
               </select>
             </label>

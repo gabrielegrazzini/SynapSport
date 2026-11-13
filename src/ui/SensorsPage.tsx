@@ -18,8 +18,8 @@ export function SensorsPage({ sensors }: { sensors: Sensors }) {
           <section className="camera-device" aria-label="Prova della fotocamera">
             <CameraPanel sensors={sensors} />
             <p className="small-note">
-              Prova qui l’inquadratura. Per usarla automaticamente in partita, attiva “Usa la
-              webcam” nelle preferenze del giocatore.
+              Prova qui l’inquadratura. La levetta Webcam nella barra in alto attiva il controllo
+              con la telecamera per la partita.
             </p>
           </section>
           <section className="card sensor-card">

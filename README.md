@@ -97,6 +97,16 @@ I quattro profili iniziali sono esempi modificabili. Le domande dimostrative son
 
 ## Webcam, movimento e simulazione
 
+### Tiro con arco tra le mani
+
+Nel tiro con l’arco, attiva la webcam e scegli **Modalità di tiro → Arco: apri la mano dietro**. Il braccio scelto nel profilo regge l’arco e controlla la mira; l’altra mano tende la corda. Inquadra busto e **entrambe le mani**, con le dita della mano che tira visibili alla camera (posizione di tre quarti, evitando di nasconderla dietro il corpo).
+
+Il riquadro video disegna arco, corda e freccia sulle mani. Separa le mani quanto ti è comodo, tieni chiusa la mano di trazione per il tempo di mantenimento del profilo (400 ms di base), quindi aprila. L’apertura deve restare riconoscibile per almeno 100 ms. Non si tira semplicemente mostrando un palmo aperto o facendo sparire la mano. La distanza di tensione è normalizzata rispetto alle spalle; soglia e mantenimento si regolano nel profilo. Si tratta di un riconoscimento da immagine 2D, non di una simulazione fisica dell’arco né di una misura della profondità.
+
+**Il pulsante “Scocca la freccia” resta sempre disponibile.** Come alternativa senza mouse e tastiera, scegli **Mira stabile: tiro automatico**: con la webcam mantieni il mirino sul bersaglio per il tempo configurato (1,8 s di base). Non serve aprire la mano e basta un braccio. La vecchia flessione del braccio resta una modalità separata. La scelta rapida vale per la sessione del giocatore; la preferenza abituale si salva nel profilo. I profili esistenti mantengono la modalità precedentemente salvata.
+
+Il riconoscimento delle dita usa Hand Landmarker in locale, caricato solo quando serve il tiro con l’arco. Il relativo modello viene preparato all’installazione con verifica SHA-256. Se le mani non sono visibili, i dati sono vecchi o il modello non è disponibile, il rilascio con le dita è disarmato; pulsante e mira stabile restano alternative. Preparazione, pausa e cambio giocatore azzerano il gesto. Accuratezza e comfort vanno ancora verificati dal vivo con persone reali, soprattutto su Linux Mint/Chrome e con mani parzialmente nascoste.
+
 - **Attiva webcam** richiede il permesso e avvia analisi della postura nel browser con MediaPipe. Nessun video viene registrato o trasmesso. Il riconoscimento usa spalla, gomito e polso del braccio scelto: non richiede gambe inquadrate e funziona come controllo del busto anche da seduti. L’opzione “gioco da seduti” documenta la preferenza: l’algoritmo usa il solo braccio in entrambi i casi.
 - La posizione specchiata del polso controlla la mira; la flessione/estensione del braccio controlla il gesto di tensione e rilascio. La soglia e la durata minima sono personali. È un primo riconoscitore sperimentale, non una classificazione affidabile di tutti i gesti possibili.
 - **SynapBand è esclusivamente simulato**. Genera orientamento, accelerazioni e velocità angolari a circa 30 Hz; segue la sorgente di movimento con offset modificabili in Sensori. Non è una misura indipendente del braccio. La vibrazione è un indicatore grafico del comando, non un motore fisico né la vibrazione del telefono.

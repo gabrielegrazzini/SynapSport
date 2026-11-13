@@ -1,5 +1,9 @@
 # Verifica della prima versione
 
+## Aggiornamento arco e mani — 13 novembre 2026
+
+Base verificata contro GitHub prima delle modifiche: `ba45a3a`. Build e preparazione dei due modelli locali con SHA-256 riuscite; **49 test unitari** superati. La verifica browser mirata copre la partita con pulsante, il tiro per mira stabile, il blocco senza persona e il nuovo arco. Il test dell’arco inietta campioni al contratto della camera: verifica il disegno nel canvas e un solo tiro dopo mano chiusa mantenuta e apertura; non sostituisce una prova con mani reali. Il modello Hand Landmarker viene caricato realmente nel browser, ma i suoi landmark di mani reali non sono validati da questo test. Rimane necessaria la verifica dal vivo su ThinkPad/Linux Mint/Chrome.
+
 Verifiche eseguite nell’ambiente cloud il **9 novembre 2026**, con Node.js 24.22.1 e Chromium locale.
 
 | Verifica                                   | Esito                                                                             |

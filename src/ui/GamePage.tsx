@@ -35,6 +35,7 @@ import {
 import { ArcheryField } from './ArcheryField';
 import { RunnerField } from './RunnerField';
 import { CameraPip } from './CameraPip';
+import { BowRelease } from '../modules/gestures/bow';
 import { Results } from './Results';
 import { PageHeading, Tag } from './shared';
 import { CameraPanel } from './CameraPanel';
@@ -101,6 +102,20 @@ export function GamePage({
   const [dwellProgress, setDwellProgress] = useState(0);
   const readySince = useRef<number | null>(null);
   const gesture = useRef(new ReleaseGesture());
+  const bowGesture = useRef(new BowRelease());
+  const [shotMode, setShotMode] = useState(prefs.releaseMode);
+  useEffect(() => {
+    setShotMode(prefs.releaseMode);
+  }, [profile.id, prefs.releaseMode]);
+  useEffect(() => {
+    sensors.camera.enableBow(sensors.source === 'camera' && !runner);
+    return () => sensors.camera.enableBow(false);
+  }, [sensors.camera, sensors.source, runner]);
+  useEffect(() => {
+    bowGesture.current.reset();
+    gesture.current.reset();
+    dwell.current = null;
+  }, [shotMode, profile.id, match?.turnIndex]);
   const dwell = useRef<{ answer: boolean; since: number; point: Point } | null>(null);
   const ref = useRef({ sensors, match, onAction, prefs });
   ref.current = { sensors, match, onAction, prefs };
@@ -160,11 +175,18 @@ export function GamePage({
     const frame = sensors.frame;
     // Nella corsa la risposta è la corsia al bivio: rilascio a gesto e mira stabile non servono.
     if (
-      gesture.current.update(frame, prefs, !!playing && !runner) &&
-      prefs.releaseMode === 'gesture'
+      bowGesture.current.update(
+        sensors.camera.latestBow(),
+        performance.now(),
+        !!playing && !runner && frame.valid && sensors.source === 'camera' && shotMode === 'bow',
+        prefs.holdMs,
+        prefs.drawThreshold,
+      )
     )
       release();
-    if (runner || !playing || !frame.valid || prefs.releaseMode !== 'dwell') {
+    if (gesture.current.update(frame, prefs, !!playing && !runner) && shotMode === 'gesture')
+      release();
+    if (runner || !playing || !frame.valid || shotMode !== 'dwell') {
       dwell.current = null;
       setDwellProgress(0);
       return;
@@ -187,7 +209,7 @@ export function GamePage({
       dwell.current = null;
       release();
     }
-  }, [sensors.frame, prefs, playing, runner, release]);
+  }, [sensors.frame, sensors.camera, sensors.source, shotMode, prefs, playing, runner, release]);
   useEffect(() => {
     const sample = sensors.primary.current;
     const cameraRaised = sample?.source === 'camera' && sample.raised;
@@ -381,8 +403,34 @@ export function GamePage({
                 )}
               </div>
             )}
+            {!runner && (
+              <div className="archery-inputs">
+                <label>
+                  Modalità di tiro
+                  <select
+                    value={shotMode}
+                    onChange={(e) => setShotMode(e.target.value as typeof shotMode)}
+                  >
+                    <option value="bow">Arco: apri la mano dietro</option>
+                    <option value="dwell">Mira stabile: tiro automatico</option>
+                    <option value="button">Pulsante del mouse</option>
+                    <option value="gesture">Flessione del braccio</option>
+                  </select>
+                </label>
+                <p>
+                  {shotMode === 'bow'
+                    ? 'Inquadra entrambe le mani. Il braccio scelto nel profilo regge l’arco; l’altra mano tira la corda chiusa. Mantieni la tensione, poi aprila. Il pulsante resta disponibile.'
+                    : shotMode === 'dwell'
+                      ? `Mantieni il mirino fermo su VERO o FALSO per ${prefs.dwellMs / 1000} secondi: la freccia parte da sola. Con la webcam non servono mouse o tastiera.`
+                      : 'Mira e usa il pulsante Scocca la freccia, sempre disponibile.'}
+                </p>
+                {shotMode === 'bow' && sensors.source !== 'camera' && (
+                  <p>Attiva la levetta Webcam per il tiro con le mani.</p>
+                )}
+              </div>
+            )}
             <div className="game-stage">
-              <CameraPip sensors={sensors} />
+              <CameraPip sensors={sensors} showBow={!runner} shotAt={shot?.id} />
               {runner && match ? (
                 <>
                   <RunnerField

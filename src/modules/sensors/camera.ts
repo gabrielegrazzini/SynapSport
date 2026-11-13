@@ -1,4 +1,5 @@
-import type { PoseLandmarker } from '@mediapipe/tasks-vision';
+import type { PoseLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import { bowFrame, type BowFrame } from '../gestures/bow';
 import { clamp } from '../../core/types';
 import type { MotionInput, MotionSample } from './contracts';
 
@@ -7,6 +8,11 @@ export type CameraState = 'off' | 'loading' | 'ready' | 'error';
 export type BodyPoint = { x: number; y: number; visibility: number };
 export class CameraInput implements MotionInput {
   private landmarker: PoseLandmarker | null = null;
+  private hands: HandLandmarker | null = null;
+  private bow: BowFrame | null = null;
+  private bowEnabled = false;
+  private handsLoading = false;
+  private handsError: string | null = null;
   private video: HTMLVideoElement | null = null;
   private stream: MediaStream | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -17,6 +23,44 @@ export class CameraInput implements MotionInput {
   private landmarks: BodyPoint[] | null = null;
   arm: 'left' | 'right' = 'right';
   onState?: (state: CameraState, stream: MediaStream | null, message: string | null) => void;
+
+  enableBow(enabled: boolean) {
+    this.bowEnabled = enabled;
+    if (!enabled) this.bow = null;
+    if (enabled && this.stream && !this.hands && !this.handsLoading && !this.handsError)
+      void this.loadHands();
+  }
+  private async loadHands() {
+    const generation = this.generation;
+    this.handsLoading = true;
+    try {
+      const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
+      const files = await FilesetResolver.forVisionTasks('/vendor/vision');
+      const model = await HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate: 'CPU' },
+        runningMode: 'VIDEO',
+        numHands: 2,
+        minHandDetectionConfidence: 0.65,
+        minTrackingConfidence: 0.65,
+      });
+      if (generation !== this.generation) {
+        model.close();
+        return;
+      }
+      this.hands = model;
+    } catch (error) {
+      if (generation === this.generation)
+        this.handsError = `Riconoscimento mani non disponibile. Usa il pulsante o la mira stabile. ${error instanceof Error ? error.message : ''}`;
+    } finally {
+      if (generation === this.generation) this.handsLoading = false;
+    }
+  }
+  latestBow() {
+    return this.bow;
+  }
+  bowMessage() {
+    return this.handsError ?? (this.handsLoading ? 'Avvio del riconoscimento mani…' : null);
+  }
 
   async start() {
     this.stop();
@@ -69,6 +113,7 @@ export class CameraInput implements MotionInput {
         return;
       }
       this.video = video;
+      this.enableBow(this.bowEnabled);
       this.onState?.('ready', stream, null);
       this.timer = setInterval(() => this.detect(), 65);
     } catch (error) {
@@ -102,6 +147,18 @@ export class CameraInput implements MotionInput {
       const now = performance.now();
       const result = this.landmarker.detectForVideo(video, now);
       const points = result.landmarks[0];
+      this.bow = null;
+      if (this.bowEnabled && this.hands) {
+        try {
+          const result = this.hands.detectForVideo(video, now);
+          this.bow = points ? bowFrame(points, result.landmarks, this.arm, now) : null;
+        } catch {
+          this.handsError =
+            'Tracciamento delle mani interrotto. Usa il pulsante o la mira stabile.';
+          this.hands.close();
+          this.hands = null;
+        }
+      }
       if (!points) {
         this.sample = null;
         this.landmarks = null;
@@ -152,6 +209,11 @@ export class CameraInput implements MotionInput {
     this.timer = null;
     this.landmarker?.close();
     this.landmarker = null;
+    this.hands?.close();
+    this.hands = null;
+    this.bow = null;
+    this.handsLoading = false;
+    this.handsError = null;
     this.stream?.getTracks().forEach((t) => {
       t.onended = null;
       t.stop();
