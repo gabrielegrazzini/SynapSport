@@ -1168,3 +1168,20 @@ h3,
     width: 100%;
   }
 }
+
+.archery-inputs {
+  padding: 12px 18px;
+  background: #edf6ff;
+  border: 1px solid #c5ddf2;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.archery-inputs label {
+  max-width: 380px;
+}
+.archery-inputs p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 8px;
+  color: #303d69;
+}

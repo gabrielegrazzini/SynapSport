@@ -47,10 +47,20 @@ const MIN_VISIBILITY = 0.5;
  * Riquadro webcam in partita, con lo scheletro trovato da MediaPipe disegnato sopra.
  * Il braccio usato per giocare è in giallo. Il video resta sul dispositivo.
  */
-export function CameraPip({ sensors }: { sensors: Sensors }) {
+export function CameraPip({
+  sensors,
+  showBow = false,
+  shotAt,
+}: {
+  sensors: Sensors;
+  showBow?: boolean;
+  shotAt?: number;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = sensors.camera;
+  const shot = useRef(shotAt);
+  shot.current = shotAt;
   useEffect(() => {
     if (video.current) video.current.srcObject = sensors.stream;
   }, [sensors.stream]);
@@ -109,10 +119,53 @@ export function CameraPip({ sensors }: { sensors: Sensors }) {
         ctx.fill();
         ctx.stroke();
       });
+      const bow = showBow ? camera.latestBow() : null;
+      if (bow && performance.now() - bow.timestamp < 250) {
+        const p = { x: ox + bow.front.x * vw * scale, y: oy + bow.front.y * vh * scale };
+        const r = { x: ox + bow.rear.x * vw * scale, y: oy + bow.rear.y * vh * scale };
+        const length = Math.hypot(p.x - r.x, p.y - r.y);
+        const ux = (p.x - r.x) / Math.max(1, length),
+          uy = (p.y - r.y) / Math.max(1, length);
+        const half = Math.max(width * 0.12, length * 0.65);
+        const a = { x: p.x - uy * half, y: p.y + ux * half };
+        const b = { x: p.x + uy * half, y: p.y - ux * half };
+        ctx.strokeStyle = '#ffca08';
+        ctx.lineWidth = unit * 3;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(p.x + ux * half * 0.6, p.y + uy * half * 0.6, b.x, b.y);
+        ctx.stroke();
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = unit;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(r.x, r.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        const flight = shot.current ? Math.min(1, (performance.now() - shot.current) / 500) : 0;
+        if (flight < 1) {
+          const offset = flight * width;
+          const end = {
+            x: p.x + ux * (half * 0.45 + offset),
+            y: p.y + uy * (half * 0.45 + offset),
+          };
+          ctx.strokeStyle = '#ff625b';
+          ctx.lineWidth = unit * 2;
+          ctx.beginPath();
+          ctx.moveTo(r.x + ux * offset, r.y + uy * offset);
+          ctx.lineTo(end.x, end.y);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(end.x - ux * 12 - uy * 7, end.y - uy * 12 + ux * 7);
+          ctx.lineTo(end.x, end.y);
+          ctx.lineTo(end.x - ux * 12 + uy * 7, end.y - uy * 12 - ux * 7);
+          ctx.stroke();
+        }
+      }
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [camera]);
+  }, [camera, showBow]);
   if (sensors.source !== 'camera' || !sensors.stream) return null;
   return (
     <figure className="camera-pip" aria-label="Webcam con i punti del corpo riconosciuti">
@@ -122,7 +175,16 @@ export function CameraPip({ sensors }: { sensors: Sensors }) {
       </div>
       <figcaption className={sensors.frame.valid ? 'ok' : 'warn'}>
         <span className="status-dot" />
-        {sensors.frame.valid ? 'Ti vedo' : 'Cerca il braccio'}
+        {showBow
+          ? (camera.bowMessage() ??
+            (!camera.latestBow()
+              ? 'Inquadra entrambe le mani'
+              : camera.latestBow()?.hand === 'closed'
+                ? 'Tendi la corda, poi apri la mano'
+                : 'Chiudi la mano che tira la corda'))
+          : sensors.frame.valid
+            ? 'Ti vedo'
+            : 'Cerca il braccio'}
       </figcaption>
     </figure>
   );

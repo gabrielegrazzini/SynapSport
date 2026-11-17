@@ -78,7 +78,8 @@ export function autoTune(source: Source, m: Measures, now = new Date().toISOStri
   patch.dwellMs = clamp(round(1200 + 600 * seconds, 100), 1200, 4000);
   patch.holdMs = clamp(round(300 + 200 * seconds, 50), 300, 1200);
   patch.runnerSeconds = clamp(Math.round(4 + 2 * seconds), 4, 15);
-  patch.releaseMode = source === 'camera' ? 'gesture' : 'dwell';
+  // Con la webcam: l'arco si scocca aprendo la mano che tende la corda (modalità «bow»).
+  patch.releaseMode = source === 'camera' ? 'bow' : 'dwell';
   patch.drawThreshold = 0.65;
   patch.releaseThreshold = 0.3;
 
@@ -114,10 +115,10 @@ export function autoTune(source: Source, m: Measures, now = new Date().toISOStri
     },
     {
       label: 'Tiro con l’arco',
-      value: patch.releaseMode === 'gesture' ? 'piega e distendi il braccio' : 'mira ferma',
+      value: patch.releaseMode === 'bow' ? 'apri la mano che tende la corda' : 'mira ferma',
       why:
-        patch.releaseMode === 'gesture'
-          ? 'La webcam vede il braccio: la freccia parte con il gesto dell’arco.'
+        patch.releaseMode === 'bow'
+          ? 'La webcam vede le mani: tendi la corda e la freccia parte quando apri la mano.'
           : 'La freccia parte quando tieni la mira ferma sul bersaglio. Il pulsante resta sempre disponibile.',
     },
   ];
