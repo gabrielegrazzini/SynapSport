@@ -15,6 +15,8 @@ export type ImuSample = {
   orientation: { yaw: number; pitch: number; roll: number }; // degrees
   acceleration: Vector3; // m/s², gravity included
   angularVelocity: Vector3; // degrees/s
+  /** SynapBand reale: pulsante del braccialetto premuto (assente nel simulatore). */
+  button?: boolean;
 };
 export type BandStatus = 'connected' | 'disconnected';
 export type HapticPattern = 'turn' | 'correct' | 'incorrect';

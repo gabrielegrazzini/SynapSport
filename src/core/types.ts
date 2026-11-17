@@ -6,6 +6,20 @@ export type Calibration = {
   yMax: number;
   savedAt: string;
 };
+/**
+ * Calibrazione del SynapBand reale per un giocatore: angoli assoluti del polso, in gradi,
+ * misurati in posizione comoda (neutro) e inclinando verso sinistra e verso destra.
+ */
+export type BandCalibration = {
+  neutral: number;
+  left: number;
+  right: number;
+  neutralPitch: number;
+  /** Inclinazione in avanti/indietro misurata verso l'alto e verso il basso (gradi). */
+  up?: number;
+  down?: number;
+  savedAt: string;
+};
 export type Preferences = {
   arm: 'left' | 'right';
   /** Gioca con la webcam: il turno di questa persona accende la webcam, altrimenti controlli manuali. */
@@ -27,6 +41,8 @@ export type Preferences = {
   /** Minigiochi a cui la persona può giocare: il gioco di ogni turno è scelto tra questi. */
   games: GameMode[];
   calibration: Calibration | null;
+  /** Calibrazione del SynapBand reale; assente nei profili salvati prima del braccialetto. */
+  bandCalibration?: BandCalibration | null;
 };
 export type Profile = { id: string; name: string; color: string; preferences: Preferences };
 export type Group = { id: string; name: string; profileIds: string[] };
@@ -83,12 +99,22 @@ export const uid = () => crypto.randomUUID();
 export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 /** Colori dei profili: l'arcobaleno, in tinte abbastanza piene da distinguersi bene. */
 export const RAINBOW: { name: string; color: string }[] = [
-  { name: 'Rosso', color: '#e53935' },
-  { name: 'Arancione', color: '#fb8c00' },
-  { name: 'Giallo', color: '#fdd835' },
-  { name: 'Verde', color: '#43a047' },
-  { name: 'Azzurro', color: '#039be5' },
-  { name: 'Blu', color: '#3949ab' },
-  { name: 'Viola', color: '#8e24aa' },
+  { name: 'Rosso', color: '#ff1744' },
+  { name: 'Arancione', color: '#ff7a00' },
+  { name: 'Giallo', color: '#ffd600' },
+  { name: 'Verde', color: '#00c853' },
+  { name: 'Azzurro', color: '#00b0ff' },
+  { name: 'Blu', color: '#2962ff' },
+  { name: 'Viola', color: '#aa00ff' },
 ];
+/** Colori dei profili prima della tavolozza più vivida: vengono aggiornati al caricamento. */
+export const OLD_RAINBOW: Record<string, string> = {
+  '#e53935': '#ff1744',
+  '#fb8c00': '#ff7a00',
+  '#fdd835': '#ffd600',
+  '#43a047': '#00c853',
+  '#039be5': '#00b0ff',
+  '#3949ab': '#2962ff',
+  '#8e24aa': '#aa00ff',
+};
 export const TEAM_COLORS = ['#285c49', '#346ca2', '#a44e26', '#7654a0', '#a62f60', '#64712b'];

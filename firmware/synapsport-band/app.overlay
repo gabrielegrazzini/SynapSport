@@ -1,0 +1,22 @@
+/*
+ * Collegamenti hardware SynapSport band (XIAO nRF52840 Sense)
+ *
+ *   D0 = P0.02 -> pulsante verso GND (pull-up interno, attivo basso)
+ *   D1 = P0.03 -> resistenza 1k -> Base del 2N2222A (motorino sul Collettore)
+ *   P0.17      -> stato di carica (interno alla scheda)
+ */
+
+/ {
+	zephyr,user {
+		motor-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+		button-gpios = <&gpio0 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		/* Stato di carica della batteria (pin CHG del caricabatterie, basso = in carica) */
+		charge-gpios = <&gpio0 17 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+	};
+};
+
+/* L'accelerometro viene avviato dal programma dopo una breve attesa,
+ * cosi' ha il tempo di accendersi dopo l'alimentazione. */
+&lsm6ds3tr_c {
+	zephyr,deferred-init;
+};

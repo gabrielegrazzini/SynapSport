@@ -247,8 +247,8 @@ h3,
   aspect-ratio: 1;
   padding: 14px;
   border-radius: 22px;
-  border: 3px solid var(--line);
-  background: #ffffff;
+  border: 4px solid var(--player);
+  background: color-mix(in srgb, var(--player) 22%, #ffffff);
   color: var(--navy);
   cursor: pointer;
   transition:
@@ -293,8 +293,8 @@ h3,
   border-color: var(--player);
   box-shadow:
     0 0 0 3px var(--player) inset,
-    0 6px 0 color-mix(in srgb, var(--player) 35%, transparent);
-  background: color-mix(in srgb, var(--player) 10%, #ffffff);
+    0 6px 0 color-mix(in srgb, var(--player) 45%, transparent);
+  background: color-mix(in srgb, var(--player) 45%, #ffffff);
 }
 .player-tile.selected .player-tile-check {
   background: var(--player);
@@ -625,16 +625,18 @@ h3,
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 10px;
+  min-height: 110px;
   padding: 18px 10px;
   border-radius: 20px;
-  border: 2px solid var(--line);
-  background: #ffffff;
+  border: 4px solid var(--player);
+  background: color-mix(in srgb, var(--player) 22%, #ffffff);
   color: var(--navy);
   cursor: pointer;
 }
 .profile-tile:hover {
-  border-color: var(--player);
+  background: color-mix(in srgb, var(--player) 40%, #ffffff);
 }
 .profile-tile strong {
   font-size: 16px;
@@ -642,6 +644,8 @@ h3,
 }
 .profile-tile.add {
   --player: #c3d3e3;
+  background: #ffffff;
+  border-width: 2px;
   border-style: dashed;
   color: var(--muted);
 }

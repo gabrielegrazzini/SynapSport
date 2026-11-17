@@ -120,7 +120,6 @@ export function PlayPage({
                 )
               }
             >
-              <span className="player-tile-avatar" aria-hidden="true" />
               <strong>{p.name}</strong>
               <span className="player-tile-check" aria-hidden="true">
                 ✓

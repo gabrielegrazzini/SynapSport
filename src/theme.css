@@ -722,13 +722,12 @@ textarea:focus-visible,
   color: var(--navy);
   line-height: 1.1;
 }
-.turn-avatar {
-  width: 70px;
-  height: 70px;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 5px #ffffff,
-    0 0 0 8px var(--line);
+.turn-color {
+  display: block;
+  width: 96px;
+  height: 12px;
+  margin: 0 auto;
+  border-radius: 999px;
 }
 .turn-game-reveal {
   display: flex;
@@ -824,10 +823,6 @@ textarea:focus-visible,
   .turn-card {
     padding: 18px;
     gap: 6px;
-  }
-  .turn-avatar {
-    width: 48px;
-    height: 48px;
   }
   .play-options label {
     min-width: 0;
