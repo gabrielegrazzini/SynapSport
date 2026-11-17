@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { loadData, initialData, saveData, STORAGE_KEY } from './core/storage';
-import type { Calibration, Question, Team } from './core/types';
+import type { Preferences, Question, Team } from './core/types';
 import { guestProfile } from './modules/profiles/profiles';
 import {
   createMatch,
@@ -23,7 +23,7 @@ import {
   type MatchAction,
 } from './modules/turns/match';
 import { useSensors } from './modules/sensors/useSensors';
-import { CalibrationModal } from './ui/CalibrationModal';
+import { MovementCalibration } from './ui/MovementCalibration';
 import { GamePage } from './ui/GamePage';
 import { HomePage } from './ui/HomePage';
 import { MaterialsPage } from './ui/MaterialsPage';
@@ -136,6 +136,13 @@ export default function App() {
     // Solo quando si sposta la levetta, non a ogni aggiornamento dei sensori.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webcamOn]);
+  // Etichetta del SynapBand in alto: il simulatore si nomina solo in sviluppo (npm run dev).
+  const bandShownConnected = sensors.bandConnected && (sensors.bandReal || import.meta.env.DEV);
+  const bandLabel = sensors.bandReal
+    ? 'SynapBand'
+    : import.meta.env.DEV
+      ? 'SynapBand simulato'
+      : 'SynapBand non collegato';
   const webcamSwitch = (
     <label className="webcam-switch">
       <Video size={18} />
@@ -253,14 +260,16 @@ export default function App() {
     dispatch({ type: 'pause', reason: 'Calibrazione completata? Conferma quando sei pronto.' });
     setCalibrationId(id);
   };
-  const saveCalibration = (calibration: Calibration) => {
+  // «Calibra movimento»: la procedura guidata salva insieme spazio di movimento, sensibilità,
+  // soglie e tempi del gesto del profilo.
+  const saveMovement = (patch: Partial<Preferences>) => {
     if (calibrationId === 'guest')
-      setGuest((g) => ({ ...g, preferences: { ...g.preferences, calibration } }));
+      setGuest((g) => ({ ...g, preferences: { ...g.preferences, ...patch } }));
     else
       update((d) => ({
         ...d,
         profiles: d.profiles.map((p) =>
-          p.id === calibrationId ? { ...p, preferences: { ...p.preferences, calibration } } : p,
+          p.id === calibrationId ? { ...p, preferences: { ...p.preferences, ...patch } } : p,
         ),
       }));
     setCalibrationId(null);
@@ -403,8 +412,8 @@ export default function App() {
             </button>
             {webcamSwitch}
             <span className="device-badge">
-              <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
-              SynapBand simulato
+              <span className={`status-dot ${!bandShownConnected ? 'off' : ''}`} />
+              {bandLabel}
             </span>
           </div>
         )}
@@ -422,8 +431,8 @@ export default function App() {
           <div className="topbar-right">
             {webcamSwitch}
             <span className="device-badge">
-              <span className={`status-dot ${!sensors.bandConnected ? 'off' : ''}`} />
-              SynapBand simulato
+              <span className={`status-dot ${!bandShownConnected ? 'off' : ''}`} />
+              {bandLabel}
             </span>
           </div>
         </header>
@@ -528,11 +537,11 @@ export default function App() {
         </Modal>
       )}
       {calibrationId && calibrationProfile && (
-        <CalibrationModal
+        <MovementCalibration
           profile={calibrationProfile}
           sensors={sensors}
           onClose={() => setCalibrationId(null)}
-          onSave={saveCalibration}
+          onSave={saveMovement}
         />
       )}
       {help && (

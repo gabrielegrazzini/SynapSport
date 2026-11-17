@@ -37,7 +37,7 @@ async function onlyArchery(page: Page, names: string[]) {
   for (const name of names) {
     await openProfile(page, name);
     await page.getByLabel('Corsa al bivio', { exact: true }).uncheck();
-    await page.getByRole('button', { name: 'Salva preferenze' }).click();
+    await page.getByRole('button', { name: 'Salva', exact: true }).click();
   }
 }
 async function useCamera(page: Page) {
@@ -193,36 +193,45 @@ test('Materiali: JSON importato, revisione una alla volta e Accetta e salva', as
   await expect(row).toHaveCount(0);
 });
 
-test('creazione, preferenze, calibrazione e cancellazione completa del profilo', async ({
+test('creazione, colore, calibrazione guidata e cancellazione completa del profilo', async ({
   page,
 }) => {
+  test.setTimeout(90000);
   await page.goto('/');
   await navigate(page, 'Profili');
   await page.getByRole('button', { name: 'Nuovo profilo' }).click();
   await page.getByLabel('Nome o soprannome').fill('Alex');
-  await page.getByLabel('Braccio utilizzato').selectOption('left');
-  await page.getByLabel('Domande con parole semplici').check();
-  await page.getByRole('button', { name: 'Salva preferenze' }).click();
-  // Nella pagina si vedono solo colore e nome: le preferenze si aprono con un clic.
-  await openProfile(page, 'Alex');
-  await expect(page.getByLabel('Braccio utilizzato')).toHaveValue('left');
-  await page.getByRole('button', { name: /^Calibra/ }).click();
-  await page.getByRole('button', { name: 'Raccogli per 5 secondi' }).click();
-  const area = await page.locator('.calibration-space').boundingBox();
-  expect(area).toBeTruthy();
-  for (let n = 0; n < 30; n++) {
-    await page.mouse.move(
-      area!.x + area!.width * (0.42 + (n % 10) * 0.018),
-      area!.y + area!.height * (0.42 + (n % 10) * 0.018),
-    );
-    await page.waitForTimeout(180);
+  await page.getByRole('radio', { name: 'Verde' }).check();
+  await page.getByLabel('Domande semplificate').check();
+  // «Calibra movimento» salva il profilo e apre la procedura guidata (qui con il mouse).
+  await page.getByRole('button', { name: 'Calibra movimento' }).click();
+  await page.getByLabel('Sinistro').check();
+  await page.getByRole('button', { name: 'Inizia' }).click();
+  const targets = [
+    [0.5, 0.5],
+    [0.2, 0.5],
+    [0.8, 0.5],
+    [0.5, 0.2],
+    [0.5, 0.8],
+  ];
+  for (const [x, y] of targets) {
+    await page.getByRole('button', { name: 'Via!' }).click();
+    const area = await page.locator('.calibration-space').boundingBox();
+    expect(area).toBeTruthy();
+    await page.mouse.move(area!.x + area!.width * x, area!.y + area!.height * y, { steps: 8 });
+    await page.waitForTimeout(3300);
   }
-  await expect(page.getByRole('button', { name: 'Salva calibrazione' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Salva calibrazione' }).click();
+  await expect(page.getByText('Spazio di movimento:')).toBeVisible();
+  await page.getByRole('button', { name: 'Salva', exact: true }).click();
   await page.reload();
   await navigate(page, 'Profili');
   await openProfile(page, 'Alex');
-  await expect(page.getByText('Calibrazione salvata')).toBeVisible();
+  await expect(page.getByText('Movimento calibrato. Puoi ripetere quando vuoi.')).toBeVisible();
+  await expect(page.getByLabel('Domande semplificate')).toBeChecked();
+  const saved = await page.evaluate(() => localStorage.getItem('synapsport.local.v1'));
+  expect(saved).toContain('"arm":"left"');
+  expect(saved).toContain('"releaseMode":"dwell"');
+  expect(saved).toContain('"color":"#00c853"');
   await page.getByRole('button', { name: 'Elimina Alex' }).click();
   await page.getByRole('button', { name: 'Elimina definitivamente' }).click();
   await expect(
@@ -379,17 +388,14 @@ test('fotocamera raggiungibile dalle impostazioni con gestione del permesso nega
   await expect(camera.getByText('Senza webcam', { exact: true })).toBeVisible();
 });
 
-test('il profilo attivo applica parole semplici, movimento ridotto e rilascio per mira stabile', async ({
-  page,
-}) => {
+test('il profilo attivo applica domande semplificate e movimento ridotto', async ({ page }) => {
   await page.goto('/');
   await navigate(page, 'Profili');
   await openProfile(page, 'Sofia');
   await page.getByLabel('Corsa al bivio', { exact: true }).uncheck();
-  await page.getByLabel('Domande con parole semplici').check();
+  await page.getByLabel('Domande semplificate').check();
   await page.getByLabel('Animazioni ridotte').check();
-  await page.getByLabel('Modalità di rilascio').selectOption('dwell');
-  await page.getByRole('button', { name: 'Salva preferenze' }).click();
+  await page.getByRole('button', { name: 'Salva', exact: true }).click();
   await startMatch(page, ['Sofia'], 1, 1);
   await expect(page.getByText('Tocca a Sofia!', { exact: true })).toBeVisible();
   await expect(page.locator('.question-line h2')).toHaveText(

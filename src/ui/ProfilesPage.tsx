@@ -14,7 +14,7 @@ import { Modal, Toggle } from './shared';
 
 export type UpdateData = (update: (data: LocalData) => LocalData) => void;
 
-// Impostazioni → Profili: solo colore e nome. Un clic apre la personalizzazione completa.
+// Impostazioni → Profili: colore e nome. Un clic apre la personalizzazione.
 export function ProfilesPage({
   data,
   update,
@@ -47,7 +47,6 @@ export function ProfilesPage({
             aria-label={`Apri il profilo di ${profile.name}`}
             onClick={() => setEditor({ profile: structuredClone(profile), isNew: false })}
           >
-            <span className="player-tile-avatar" aria-hidden="true" />
             <strong>{profile.name}</strong>
           </button>
         ))}
@@ -78,9 +77,10 @@ export function ProfilesPage({
           isNew={editor.isNew}
           onClose={() => setEditor(null)}
           onSave={save}
-          onCalibrate={() => {
-            setEditor(null);
-            onCalibrate(editor.profile.id);
+          onCalibrate={(draft) => {
+            // Anche un profilo nuovo viene salvato prima della calibrazione.
+            save(draft);
+            onCalibrate(draft.id);
           }}
           onDelete={() => {
             setDeleting(editor.profile);
@@ -125,7 +125,7 @@ function ProfileEditor({
   isNew: boolean;
   onClose: () => void;
   onSave: (p: Profile) => void;
-  onCalibrate: () => void;
+  onCalibrate: (p: Profile) => void;
   onDelete: () => void;
 }) {
   const [draft, setDraft] = useState(profile);
@@ -133,19 +133,21 @@ function ProfileEditor({
   const p = draft.preferences;
   const pref = <K extends keyof Preferences>(key: K, value: Preferences[K]) =>
     setDraft((d) => ({ ...d, preferences: { ...d.preferences, [key]: value } }));
+  const calibrated = !!(p.bandCalibration || p.calibration);
+  const named = { ...draft, name: draft.name.trim() };
   return (
     <Modal
-      title={profile.name ? `Le preferenze di ${profile.name}` : 'Crea un profilo'}
+      title={profile.name ? `Il profilo di ${profile.name}` : 'Crea un profilo'}
       onClose={onClose}
       wide
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ ...draft, name: draft.name.trim() });
+          onSave(named);
         }}
       >
-        <div className="form-grid">
+        <div className="profile-identity">
           <label>
             Nome o soprannome
             <input
@@ -156,120 +158,43 @@ function ProfileEditor({
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
-          <fieldset className="rainbow-picker">
-            <legend>Il tuo colore</legend>
-            {RAINBOW.map(({ name, color }) => (
-              <label key={color} className="rainbow-swatch" style={{ background: color }}>
-                <input
-                  type="radio"
-                  name="profile-color"
-                  aria-label={name}
-                  checked={draft.color.toLowerCase() === color}
-                  onChange={() => setDraft({ ...draft, color })}
-                />
-                <Check size={18} aria-hidden="true" />
-              </label>
-            ))}
-          </fieldset>
         </div>
-        <div className="form-grid preferences-grid">
-          <section>
-            <h3>Il movimento</h3>
-            <label>
-              Braccio utilizzato
-              <select
-                value={p.arm}
-                onChange={(e) => pref('arm', e.target.value as Preferences['arm'])}
-              >
-                <option value="right">Destro</option>
-                <option value="left">Sinistro</option>
-              </select>
-            </label>
-            <Toggle
-              label="Gioco da seduti"
-              description="Il tracciamento usa solo il braccio e il busto."
-              checked={p.seated}
-              onChange={(v) => pref('seated', v)}
-            />
-            <label>
-              Modalità di rilascio
-              <select
-                value={p.releaseMode}
-                onChange={(e) => pref('releaseMode', e.target.value as Preferences['releaseMode'])}
-              >
-                <option value="button">Pulsante o barra spaziatrice</option>
-                <option value="gesture">Piega e distendi il braccio</option>
-                <option value="dwell">Mantieni la mira sul bersaglio</option>
-              </select>
-            </label>
-            <label>
-              Sensibilità: {p.sensitivity.toFixed(1)}×
+        <fieldset className="rainbow-picker">
+          <legend>Il tuo colore</legend>
+          {RAINBOW.map(({ name, color }) => (
+            <label key={color} className="rainbow-swatch" style={{ background: color }}>
               <input
-                type="range"
-                min="0.5"
-                max="3"
-                step="0.1"
-                value={p.sensitivity}
-                onChange={(e) => pref('sensitivity', +e.target.value)}
+                type="radio"
+                name="profile-color"
+                aria-label={name}
+                checked={draft.color.toLowerCase() === color}
+                onChange={() => setDraft({ ...draft, color })}
               />
+              <Check size={18} aria-hidden="true" />
             </label>
-            <details>
-              <summary>Soglie e tempi del gesto</summary>
-              <label>
-                Soglia di tensione: {p.drawThreshold.toFixed(2)}
-                <input
-                  type="range"
-                  min="0.4"
-                  max="0.95"
-                  step="0.05"
-                  value={p.drawThreshold}
-                  onChange={(e) => pref('drawThreshold', +e.target.value)}
-                />
-              </label>
-              <label>
-                Soglia di rilascio: {p.releaseThreshold.toFixed(2)}
-                <input
-                  type="range"
-                  min="0.05"
-                  max="0.35"
-                  step="0.05"
-                  value={p.releaseThreshold}
-                  onChange={(e) => pref('releaseThreshold', +e.target.value)}
-                />
-              </label>
-              <label>
-                Durata minima della tensione (ms)
-                <input
-                  type="number"
-                  min="200"
-                  max="2000"
-                  step="50"
-                  value={p.holdMs}
-                  onChange={(e) => pref('holdMs', +e.target.value)}
-                />
-              </label>
-              <label>
-                Tempo di mira stabile (ms)
-                <input
-                  type="number"
-                  min="800"
-                  max="6000"
-                  step="100"
-                  value={p.dwellMs}
-                  onChange={(e) => pref('dwellMs', +e.target.value)}
-                />
-              </label>
-            </details>
-            {p.calibration && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => pref('calibration', null)}
-              >
-                Ripristina ampiezza standard
-              </button>
-            )}
-          </section>
+          ))}
+        </fieldset>
+
+        <div className="calibrate-block">
+          <button
+            type="button"
+            className="button calibrate-button"
+            disabled={!draft.name.trim()}
+            onClick={() => onCalibrate(named)}
+          >
+            <Crosshair size={20} />
+            Calibra movimento
+          </button>
+          <small>
+            {!draft.name.trim()
+              ? 'Scrivi prima il nome.'
+              : calibrated
+                ? 'Movimento calibrato. Puoi ripetere quando vuoi.'
+                : 'Ti guida passo passo: l’app imposta da sola sensibilità, soglie e tempi.'}
+          </small>
+        </div>
+
+        <div className="form-grid preferences-grid">
           <section>
             <h3>I giochi</h3>
             <p className="soft-note">
@@ -290,9 +215,9 @@ function ProfileEditor({
             ))}
           </section>
           <section>
-            <h3>Il tuo ritmo</h3>
+            <h3>Modalità</h3>
             <Toggle
-              label="Domande con parole semplici"
+              label="Domande semplificate"
               description="Se la versione è approvata, viene scelta automaticamente."
               checked={p.simplified}
               onChange={(v) => pref('simplified', v)}
@@ -331,43 +256,21 @@ function ProfileEditor({
                 />
               </label>
             )}
-            <label>
-              Corsa al bivio: secondi per arrivare alla porta
-              <input
-                type="number"
-                min="3"
-                max="30"
-                value={p.runnerSeconds}
-                onChange={(e) => pref('runnerSeconds', +e.target.value)}
-              />
-            </label>
-            <p className="soft-note">
-              Non servono etichette o diagnosi. Scegli soltanto ciò che rende il gioco più comodo.
-            </p>
           </section>
         </div>
         <div className="modal-actions profile-actions">
           {!isNew && (
-            <>
-              <button type="button" className="text-button danger" onClick={onDelete}>
-                <Trash2 size={15} />
-                Elimina {profile.name}
-              </button>
-              <button type="button" className="text-button" onClick={onCalibrate}>
-                <Crosshair size={15} />
-                Calibra
-                <small>
-                  {profile.preferences.calibration ? 'Calibrazione salvata' : 'Movimento standard'}
-                </small>
-              </button>
-            </>
+            <button type="button" className="text-button danger" onClick={onDelete}>
+              <Trash2 size={15} />
+              Elimina {profile.name}
+            </button>
           )}
           <button type="button" className="button secondary" onClick={onClose}>
             Annulla
           </button>
           <button type="submit" className="button primary" disabled={!draft.name.trim()}>
             <Check size={17} />
-            Salva preferenze
+            Salva
           </button>
         </div>
       </form>

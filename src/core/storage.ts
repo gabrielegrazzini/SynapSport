@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LocalData } from './types';
+import { OLD_RAINBOW, type LocalData } from './types';
 import { defaultPreferences } from '../modules/profiles/profiles';
 import { bundledQuizzes, demoQuiz, questionSchema } from '../modules/quiz/quiz';
 
@@ -13,6 +13,16 @@ const calibration = z
     savedAt: z.string(),
   })
   .refine((c) => c.xMax - c.xMin >= 0.025 && c.yMax - c.yMin >= 0.025);
+const angle = z.number().min(-180).max(180);
+const bandCalibration = z.object({
+  neutral: angle,
+  left: angle,
+  right: angle,
+  neutralPitch: angle,
+  up: angle.optional(),
+  down: angle.optional(),
+  savedAt: z.string(),
+});
 const preferencesSchema = z.object({
   arm: z.enum(['left', 'right']),
   seated: z.boolean(),
@@ -41,11 +51,16 @@ const preferencesSchema = z.object({
     .min(1)
     .default(['archery', 'runner']),
   calibration: calibration.nullable(),
+  bandCalibration: bandCalibration.nullable().default(null),
 });
 const profileSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1).max(40),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    // Profili salvati con la vecchia tavolozza: stesso colore, versione più vivida.
+    .transform((c) => OLD_RAINBOW[c.toLowerCase()] ?? c),
   preferences: preferencesSchema,
 });
 const teamSchema = z.object({
@@ -129,7 +144,7 @@ export function initialData(): LocalData {
     profiles: ['Sofia', 'Luca', 'Emma', 'Tommaso'].map((name, i) => ({
       id: `player-${i}`,
       name,
-      color: ['#e53935', '#3949ab', '#43a047', '#8e24aa'][i],
+      color: ['#ff1744', '#2962ff', '#00c853', '#aa00ff'][i],
       preferences: defaultPreferences(),
     })),
     groups: [

@@ -3294,3 +3294,141 @@ html[data-reduced-motion='true'] *:after,
   transition: none !important;
   scroll-behavior: auto !important;
 }
+
+/* Profilo: nome, colore e «Calibra movimento» */
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.profile-identity label {
+  flex: 1;
+}
+.calibrate-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 24px 0 8px;
+}
+.button.calibrate-button {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  font-size: 1.1rem;
+  padding: 14px 26px;
+}
+.button.calibrate-button:hover:not(:disabled) {
+  background: #1e40af;
+}
+.button.calibrate-button:disabled {
+  opacity: 0.5;
+}
+.calibrate-block small {
+  color: var(--muted);
+}
+
+/* «Calibra movimento»: passi guidati */
+.arm-choice {
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 18px;
+  margin: 16px 0;
+}
+.calibration-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-left: 1.2rem;
+  margin: 8px 0 16px;
+}
+.calibration-steps li {
+  opacity: 0.55;
+}
+.calibration-steps li.done,
+.calibration-steps li[aria-current='step'] {
+  opacity: 1;
+}
+.calibration-steps li[aria-current='step'] {
+  font-weight: 700;
+}
+.calibration-step h3 {
+  margin-bottom: 6px;
+}
+.calibration-result dl {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.calibration-result dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+/* Sensori: test del SynapBand */
+.band-test-steps {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0;
+  display: grid;
+  gap: 22px;
+}
+.band-test-steps h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.band-test-steps li.disabled {
+  opacity: 0.45;
+}
+.band-test-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tilt-meter {
+  margin: 12px 0;
+}
+.tilt-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.tilt-track {
+  position: relative;
+  height: 14px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00c853 0%, #e8eef5 35%, #e8eef5 65%, #ff1744 100%);
+}
+.tilt-center {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--navy);
+}
+.tilt-dot {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  background: #2962ff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+  transform: translate(-50%, -50%);
+  transition: left 0.1s linear;
+}
+.tilt-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.band-simulator {
+  margin-top: 12px;
+  color: var(--muted);
+}

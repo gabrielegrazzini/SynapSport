@@ -18,6 +18,7 @@ export const defaultPreferences = (): Preferences => ({
   runnerSeconds: 6,
   games: [...GAME_MODES],
   calibration: null,
+  bandCalibration: null,
 });
 export const guestProfile = (): Profile => ({
   id: 'guest',

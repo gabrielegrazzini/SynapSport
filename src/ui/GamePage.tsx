@@ -191,7 +191,10 @@ export function GamePage({
   useEffect(() => {
     const sample = sensors.primary.current;
     const cameraRaised = sample?.source === 'camera' && sample.raised;
-    const bandRaised = sensors.bandConnected && (sensors.imu?.orientation.pitch ?? 0) >= 18;
+    // Solo il simulatore usa "polso alzato = pronto": con il SynapBand reale scattava per
+    // sbaglio a ogni movimento. Con il braccialetto vero si conferma con «Sono pronto».
+    const bandRaised =
+      sensors.bandConnected && !sensors.bandReal && (sensors.imu?.orientation.pitch ?? 0) >= 18;
     if (
       !readyAllowed ||
       (match?.phase !== 'preparation' && match?.phase !== 'paused') ||
@@ -210,6 +213,7 @@ export function GamePage({
     sensors.frame,
     sensors.imu,
     sensors.bandConnected,
+    sensors.bandReal,
     match?.phase,
     sensors.primary,
     onAction,
@@ -432,7 +436,7 @@ export function GamePage({
                 <div className="turn-overlay" key={`${match.id}-${match.turnIndex}-${match.phase}`}>
                   <div className="turn-card" role="status">
                     <span
-                      className="turn-avatar"
+                      className="turn-color"
                       style={{ background: profile.color }}
                       aria-hidden="true"
                     />
@@ -450,9 +454,11 @@ export function GamePage({
                     )}
                     <p className="raise-hand">
                       <span aria-hidden="true">✋</span>
-                      {match.phase === 'paused'
-                        ? 'Alza la mano per riprendere.'
-                        : 'Alza la mano se sei pronto!'}
+                      {sensors.bandReal && sensors.source !== 'camera'
+                        ? 'Premi «Sono pronto» quando vuoi partire.'
+                        : match.phase === 'paused'
+                          ? 'Alza la mano per riprendere.'
+                          : 'Alza la mano se sei pronto!'}
                     </p>
                     <small className="turn-hint">
                       {match.phase === 'paused'
