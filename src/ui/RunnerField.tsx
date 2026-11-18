@@ -14,6 +14,8 @@ type Props = {
   enabled: boolean;
   running: boolean;
   manual: boolean;
+  inputLabel: string;
+  movementHint: string;
   reducedMotion: boolean;
   color: string;
   streak: number;
@@ -42,6 +44,8 @@ export function RunnerField({
   enabled,
   running,
   manual,
+  inputLabel,
+  movementHint,
   reducedMotion,
   color,
   streak,
@@ -201,9 +205,9 @@ export function RunnerField({
       )}
       <div className="field-badge">
         <span className="status-dot" />
-        {manual ? 'MODALITÀ MANUALE' : 'WEBCAM + IMU SIMULATA'}
+        {inputLabel}
       </div>
-      <div key={questionKey} className="runner-question">
+      <div key={`question-${questionKey}`} className="runner-question">
         <div className="runner-question-head">
           <span className="runner-question-label">LA DOMANDA · Senza fretta</span>
           <span className="runner-question-count" aria-live="polite">
@@ -230,7 +234,7 @@ export function RunnerField({
         <span className={`lane-label false ${lane === false ? 'chosen' : ''}`}>FALSO × →</span>
       </div>
       {passKey !== null && (
-        <div key={passKey} className="runner-pass" aria-hidden="true">
+        <div key={`pass-${passKey}`} className="runner-pass" aria-hidden="true">
           +{points}
         </div>
       )}
@@ -247,7 +251,7 @@ export function RunnerField({
             ? 'Sei al bivio: scegli una corsia, ti aspettiamo.'
             : manual
               ? 'Frecce o mouse: sinistra VERO, destra FALSO. Vale la corsia al bivio.'
-              : 'Polso a sinistra per VERO, a destra per FALSO. Vale la corsia al bivio.'}
+              : `${movementHint} Sinistra VERO, destra FALSO. Vale la corsia al bivio.`}
       </div>
     </div>
   );

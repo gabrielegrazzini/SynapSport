@@ -76,14 +76,16 @@ test('partita completa con due squadre, passaggio protetto, feedback e pareggio'
   await expect(page.getByRole('navigation')).toBeHidden();
   await expect(page.locator('.score-row')).toHaveCount(0);
   await expect(page.locator('.turn-game-reveal')).toContainText('Tiro con l’arco');
-  await expect(page.getByText('Alza la mano se sei pronto', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('Premi «Sono pronto» quando vuoi partire.', { exact: false }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await aimAndRelease(page, true);
   await expect(page.getByText('Centro! Risposta corretta.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Prossimo turno', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
-  await expect(page.getByText('Passa il SynapBand', { exact: false })).toBeVisible();
+  await expect(page.getByText('Usa mouse, frecce e pulsanti.', { exact: false })).toBeVisible();
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await aimAndRelease(page, false);
@@ -124,7 +126,7 @@ test('corsa al bivio: la porta giusta dà punti, la prima sbagliata passa il tur
   expect(errors).toEqual([]);
 });
 
-test('disconnessione, pausa e ricarica sospendono il turno senza perdere la partita', async ({
+test('pausa e ricarica conservano la partita; senza sensori i controlli manuali restano disponibili', async ({
   page,
 }) => {
   await page.goto('/');
@@ -135,7 +137,7 @@ test('disconnessione, pausa e ricarica sospendono il turno senza perdere la part
   await page.getByRole('button', { name: 'Prossimo turno' }).click();
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
   await inSensors(page, 'Disconnetti');
-  await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Scocca la freccia', exact: true })).toHaveCount(0);
   await inSensors(page, 'Connetti');
   await expect(page.getByRole('button', { name: 'Riprendi il turno' })).toBeEnabled();
@@ -201,7 +203,8 @@ test('creazione, colore, calibrazione guidata e cancellazione completa del profi
   await navigate(page, 'Profili');
   await page.getByRole('button', { name: 'Nuovo profilo' }).click();
   await page.getByLabel('Nome o soprannome').fill('Alex');
-  await page.getByRole('radio', { name: 'Verde' }).check();
+  await page.getByRole('radio', { name: 'Verde', exact: true }).focus();
+  await page.keyboard.press('Space');
   await page.getByLabel('Domande semplificate').check();
   // «Calibra movimento» salva il profilo e apre la procedura guidata (qui con il mouse).
   await page.getByRole('button', { name: 'Calibra movimento' }).click();
@@ -404,7 +407,7 @@ test('il profilo attivo applica domande semplificate e movimento ridotto', async
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
   await expect(page.getByText('Versione semplificata', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sono pronto', exact: true }).click();
-  await page.getByRole('button', { name: 'Mira VERO', exact: true }).click();
+  await aimAndRelease(page, true);
   await expect(page.getByText('Centro! Risposta corretta.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Vedi risultati', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ben giocato, insieme!' })).toBeVisible();

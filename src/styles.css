@@ -3432,3 +3432,57 @@ html[data-reduced-motion='true'] *:after,
   margin-top: 12px;
   color: var(--muted);
 }
+
+.input-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.immersive-bar {
+  flex-wrap: wrap;
+}
+.input-controls select {
+  width: auto;
+  max-width: 180px;
+  min-height: 36px;
+  font-size: 12px;
+}
+.input-settings label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 14px;
+}
+.input-settings select {
+  max-width: 100%;
+}
+.input-settings .haptics-toggle {
+  font-weight: 700;
+}
+.input-settings input[type='checkbox'] {
+  width: auto;
+}
+.band-test-steps li.disabled {
+  opacity: 1;
+}
+@media (max-width: 600px) {
+  .input-controls {
+    gap: 4px;
+  }
+  .input-controls select {
+    max-width: 145px;
+    font-size: 11px;
+  }
+  .topbar-right {
+    min-width: 0;
+  }
+}
+@media (max-width: 600px) {
+  .input-controls .webcam-switch,
+  .topbar-right .device-badge {
+    display: none;
+  }
+}

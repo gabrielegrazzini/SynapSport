@@ -54,33 +54,36 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
   const [live, setLive] = useState<{ side: number; tilt: number; rate: number } | null>(null);
   const [lastTest, setLastTest] = useState<(typeof VIBRATIONS)[number] | null>(null);
   const ready = sensors.bandReal && sensors.bandConnected;
+  const { band, latestImu } = sensors;
+  const bluetoothReady = sensors.bandReal && !!band.realBand?.gattConnected;
+  const error = sensors.bandError ?? band.realBand?.error;
 
   useEffect(() => {
     if (!ready) {
       setLive(null);
       return;
     }
-    let lastCount = sensors.band.realBand?.packets ?? 0;
+    let lastCount = band.realBand?.packets ?? 0;
     let lastTime = performance.now();
     let rate = 0;
     const id = setInterval(() => {
-      const band = sensors.band.realBand;
-      const imu = sensors.latestImu();
-      if (!band || !imu || !band.neutral) return;
+      const real = band.realBand;
+      const imu = latestImu();
+      if (!real || !imu || !real.neutral) return;
       const now = performance.now();
       if (now - lastTime >= 1000) {
-        rate = Math.round(((band.packets - lastCount) * 1000) / (now - lastTime));
-        lastCount = band.packets;
+        rate = Math.round(((real.packets - lastCount) * 1000) / (now - lastTime));
+        lastCount = real.packets;
         lastTime = now;
       }
       setLive({
-        side: angleDiff(imu.orientation.yaw, band.neutral.yaw),
-        tilt: angleDiff(imu.orientation.pitch, band.neutral.pitch),
+        side: angleDiff(imu.orientation.yaw, real.neutral.yaw),
+        tilt: angleDiff(imu.orientation.pitch, real.neutral.pitch),
         rate,
       });
     }, 100);
     return () => clearInterval(id);
-  }, [ready, sensors]);
+  }, [ready, band, latestImu]);
 
   return (
     <section className="card sensor-card band-test">
@@ -90,7 +93,7 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
         {ready ? (
           <Tag tone="green">Collegato</Tag>
         ) : sensors.bandReal ? (
-          <Tag tone="amber">In attesa di dati</Tag>
+          <Tag tone="amber">{bluetoothReady ? 'In attesa di dati' : 'Disconnesso'}</Tag>
         ) : (
           <Tag tone="muted">Non collegato</Tag>
         )}
@@ -106,7 +109,9 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
               <strong>
                 {sensors.bandConnected
                   ? `${sensors.band.realBand?.deviceName ?? 'SynapBand'} collegato`
-                  : 'Collegato, in attesa dei dati di movimento…'}
+                  : bluetoothReady
+                    ? 'Bluetooth collegato, in attesa dei dati di movimento…'
+                    : 'SynapBand disconnesso'}
               </strong>
               <button className="button small secondary" onClick={sensors.switchToSimulatedBand}>
                 <Link size={15} />
@@ -119,9 +124,13 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
                 Accendi il braccialetto (LED verde), poi premi il pulsante e scegli «SynapBand»
                 nella finestra di Chrome. Quando si collega, il LED diventa blu.
               </p>
-              <button className="button" onClick={() => void sensors.connectRealBand()}>
+              <button
+                className="button"
+                disabled={sensors.bandConnecting}
+                onClick={() => void sensors.connectRealBand()}
+              >
                 <Bluetooth size={16} />
-                Collega SynapBand
+                {sensors.bandConnecting ? 'Collegamento…' : 'Collega SynapBand'}
               </button>
               {/* Solo per noi del progetto (npm run dev e test): il simulatore del SynapBand.
                   Nella versione pubblicata questa riga non compare. */}
@@ -144,9 +153,9 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
               )}
             </>
           )}
-          {sensors.bandError && (
+          {error && (
             <p className="inline-error" role="alert">
-              {sensors.bandError}
+              {error}
             </p>
           )}
         </li>
@@ -177,17 +186,17 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
           </p>
         </li>
 
-        <li className={ready ? '' : 'disabled'}>
+        <li className={bluetoothReady ? '' : 'disabled'}>
           <h3>3. Vibrazione</h3>
           <div className="band-test-buttons">
             {VIBRATIONS.map((v) => (
               <button
                 key={v.pattern}
                 className="button secondary small"
-                disabled={!ready}
-                onClick={() => {
-                  sensors.vibrate(v.pattern);
-                  setLastTest(v);
+                disabled={!bluetoothReady || !sensors.hapticsEnabled}
+                onClick={async () => {
+                  setLastTest(null);
+                  if (await sensors.vibrate(v.pattern)) setLastTest(v);
                 }}
               >
                 <Radio size={15} />
@@ -195,7 +204,10 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
               </button>
             ))}
           </div>
-          {lastTest && ready && (
+          {!sensors.hapticsEnabled && (
+            <p className="small-note">Attiva «Vibrazioni nei giochi» per provare il motore.</p>
+          )}
+          {lastTest && bluetoothReady && !error && (
             <p className="success-note" role="status">
               Inviato «{lastTest.label}»: dovresti sentire {lastTest.expect}.
             </p>
@@ -203,8 +215,8 @@ export function BandTestCard({ sensors }: { sensors: Sensors }) {
         </li>
       </ol>
       <p className="small-note">
-        Per giocare, ogni giocatore calibra il proprio movimento: Profili → apri il profilo →
-        Calibra movimento.
+        Per calibrare il polso, scegli Solo SynapBand o Webcam + SynapBand, poi Profili → apri il
+        profilo → Calibra movimento. In Solo webcam la calibrazione misura il braccio.
       </p>
     </section>
   );

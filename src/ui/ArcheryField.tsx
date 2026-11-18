@@ -8,6 +8,8 @@ type Props = {
   enabled: boolean;
   reducedMotion: boolean;
   manual: boolean;
+  inputLabel: string;
+  movementHint: string;
   shot: { point: Point; id: number } | null;
   onAim: (p: Point) => void;
   onTarget: (answer: boolean) => void;
@@ -18,6 +20,8 @@ export function ArcheryField({
   aim,
   enabled,
   manual,
+  inputLabel,
+  movementHint,
   shot,
   onAim,
   onTarget,
@@ -95,7 +99,7 @@ export function ArcheryField({
       </svg>
       <div className="field-badge">
         <span className="status-dot" />
-        {manual ? 'MODALITÀ MANUALE' : 'WEBCAM + IMU SIMULATA'}
+        {inputLabel}
       </div>
       <div className="field-distance">
         TIRO CON L’ARCO <span>01</span>
@@ -170,7 +174,7 @@ export function ArcheryField({
         {enabled
           ? manual
             ? 'Muovi il mirino. Scegli un bersaglio e scocca.'
-            : 'Muovi il braccio nel tuo spazio comodo.'
+            : movementHint
           : 'Il campo ti aspetta. Ogni movimento conta.'}
       </div>
     </div>

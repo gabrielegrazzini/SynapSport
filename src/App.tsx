@@ -22,7 +22,7 @@ import {
   type GameChoice,
   type MatchAction,
 } from './modules/turns/match';
-import { useSensors } from './modules/sensors/useSensors';
+import { INPUT_LABELS, type InputMode, useSensors } from './modules/sensors/useSensors';
 import { MovementCalibration } from './ui/MovementCalibration';
 import { GamePage } from './ui/GamePage';
 import { HomePage } from './ui/HomePage';
@@ -109,33 +109,6 @@ export default function App() {
   const calibrationProfile =
     calibrationId === 'guest' ? guest : data.profiles.find((p) => p.id === calibrationId);
   const sensors = useSensors((calibrationProfile ?? activeProfile).preferences);
-  // La webcam segue il profilo di chi gioca: si accende nel suo turno se il profilo la usa,
-  // altrimenti si gioca con pulsanti, frecce e mouse.
-  // Interruttore unico nel menu: se la webcam è accesa, vale per tutti i giocatori.
-  const [webcamOn, setWebcamOn] = useState(() => {
-    try {
-      return localStorage.getItem('synapsport.webcam') === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('synapsport.webcam', webcamOn ? '1' : '0');
-    } catch {
-      /* archivio non disponibile */
-    }
-    if (webcamOn) {
-      sensors.setSource('camera');
-      if (sensors.cameraState === 'off' || sensors.cameraState === 'error')
-        void sensors.camera.start();
-    } else if (sensors.source === 'camera') {
-      sensors.camera.stop();
-      sensors.setSource('manual');
-    }
-    // Solo quando si sposta la levetta, non a ogni aggiornamento dei sensori.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webcamOn]);
   // Etichetta del SynapBand in alto: il simulatore si nomina solo in sviluppo (npm run dev).
   const bandShownConnected = sensors.bandConnected && (sensors.bandReal || import.meta.env.DEV);
   const bandLabel = sensors.bandReal
@@ -144,17 +117,30 @@ export default function App() {
       ? 'SynapBand simulato'
       : 'SynapBand non collegato';
   const webcamSwitch = (
-    <label className="webcam-switch">
-      <Video size={18} />
-      <span>Webcam</span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="Webcam"
-        checked={webcamOn}
-        onChange={(e) => setWebcamOn(e.target.checked)}
-      />
-    </label>
+    <div className="input-controls">
+      <select
+        aria-label="Modalità di controllo"
+        value={sensors.inputMode}
+        onChange={(e) => sensors.setInputMode(e.target.value as InputMode)}
+      >
+        {Object.entries(INPUT_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <label className="webcam-switch">
+        <Video size={18} />
+        <span>Webcam</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Webcam"
+          checked={sensors.usesCamera}
+          onChange={(e) => sensors.setSource(e.target.checked ? 'camera' : 'manual')}
+        />
+      </label>
+    </div>
   );
   const modalOpen = Boolean(
     calibrationId || help || reset || pendingStart || mobileNav || restart || countdown !== null,
@@ -177,8 +163,7 @@ export default function App() {
   const dispatch = useCallback(
     (action: MatchAction) => {
       const { sensors: s, blocked } = safeRef.current;
-      const safe =
-        !blocked && s.bandConnected && s.frame.valid && document.visibilityState === 'visible';
+      const safe = !blocked && s.inputReady && document.visibilityState === 'visible';
       update((d) => {
         if (!d.match) return d;
         const guarded =
@@ -219,7 +204,8 @@ export default function App() {
     const key = `${data.match?.id}-${data.match?.turnIndex}-${data.match?.phase}`;
     if (key === previousPhase.current) return;
     previousPhase.current = key;
-    if (data.match?.phase === 'playing') sensors.vibrate('turn');
+    if (data.match?.phase === 'playing' || data.match?.phase === 'preparation')
+      sensors.vibrate('turn');
     if (data.match?.phase === 'feedback')
       sensors.vibrate(data.match.lastResult?.correct ? 'correct' : 'incorrect');
   }, [data.match, sensors]);
@@ -480,7 +466,7 @@ export default function App() {
           {view === 'home' && (
             <HomePage
               data={data}
-              bandConnected={sensors.bandConnected}
+              bandConnected={bandShownConnected}
               onPlay={() => navigate('play')}
               onResume={() => {
                 navigate('play');

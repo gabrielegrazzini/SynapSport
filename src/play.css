@@ -937,8 +937,8 @@ h3,
 .section-title.with-action .button {
   font-weight: 900;
   font-size: 16px;
-  background: var(--action);
-  border-color: var(--action);
+  background: var(--action-dark);
+  border-color: var(--action-dark);
 }
 .topics-list {
   margin-top: 18px;

@@ -85,8 +85,8 @@ export function CameraPanel({
               sensors.camera.stop();
               sensors.setSource('manual');
             } else {
-              sensors.setSource('camera');
-              void sensors.camera.start();
+              if (sensors.usesCamera) void sensors.camera.start();
+              else sensors.setSource('camera');
             }
           }}
         >
@@ -107,7 +107,7 @@ export function CameraPanel({
           className="text-button manual-fallback"
           onClick={() => {
             sensors.camera.stop();
-            sensors.setSource('manual');
+            sensors.setInputMode('manual');
           }}
         >
           Usa controlli manuali

@@ -24,7 +24,7 @@ import { hitTest, TARGETS } from '../modules/games/archery';
 import { gateProgress, laneAtGate, laneFromAim, LANES, type Lane } from '../modules/games/runner';
 import { ReleaseGesture } from '../modules/gestures/fusion';
 import { questionText } from '../modules/quiz/quiz';
-import type { Sensors } from '../modules/sensors/useSensors';
+import { INPUT_LABELS, type Sensors } from '../modules/sensors/useSensors';
 import {
   currentQuestion,
   defaultRules,
@@ -96,6 +96,12 @@ export function GamePage({
   const playing = match?.phase === 'playing';
   const question = match ? currentQuestion(match) : undefined;
   const runner = !!match && turnGame(match) === 'runner';
+  const movementHint =
+    sensors.inputMode === 'band'
+      ? 'Inclina il polso nel tuo spazio comodo.'
+      : sensors.inputMode === 'combined'
+        ? 'Muovi il braccio e inclina il polso nel tuo spazio comodo.'
+        : 'Muovi il braccio nel tuo spazio comodo.';
   const [shot, setShot] = useState<{ point: Point; id: number } | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(prefs.timerSeconds);
@@ -105,8 +111,13 @@ export function GamePage({
   const bowGesture = useRef(new BowRelease());
   const [shotMode, setShotMode] = useState(prefs.releaseMode);
   useEffect(() => {
-    setShotMode(prefs.releaseMode);
-  }, [profile.id, prefs.releaseMode]);
+    setShotMode(
+      sensors.inputMode === 'band' &&
+        (prefs.releaseMode === 'bow' || prefs.releaseMode === 'gesture')
+        ? 'dwell'
+        : prefs.releaseMode,
+    );
+  }, [profile.id, prefs.releaseMode, sensors.inputMode]);
   useEffect(() => {
     sensors.camera.enableBow(sensors.source === 'camera' && !runner);
     return () => sensors.camera.enableBow(false);
@@ -119,11 +130,15 @@ export function GamePage({
   const dwell = useRef<{ answer: boolean; since: number; point: Point } | null>(null);
   const ref = useRef({ sensors, match, onAction, prefs });
   ref.current = { sensors, match, onAction, prefs };
-  const previousSource = useRef(sensors.source);
+  const previousSource = useRef(sensors.inputMode);
   const previousPrefs = useRef(prefs);
 
   const [lane, setLane] = useState<Lane>(null);
-  const [progress, setProgress] = useState(0);
+  const gateKey = `${match?.id}:${match?.turnIndex}:${match?.questionCursor}`;
+  const [gate, setGate] = useState({ key: gateKey, progress: 0 });
+  // Il render della domanda nuova precede l'effetto che azzera il tempo: non deve
+  // ereditare progress=1 dal bivio appena superato e rispondere una seconda volta.
+  const progress = gate.key === gateKey ? gate.progress : 0;
   const elapsed = useRef(0);
 
   const aim = useCallback((point: Point) => {
@@ -136,8 +151,9 @@ export function GamePage({
   }, []);
   const release = useCallback(() => {
     const { match: m, sensors: s, onAction: dispatch } = ref.current;
-    if (m?.phase !== 'playing' || !s.frame.valid || !s.bandConnected) return;
+    if (m?.phase !== 'playing' || !s.inputReady) return;
     setShot({ point: { x: s.frame.x, y: s.frame.y }, id: performance.now() });
+    void s.vibrate('turn');
     dispatch({ type: 'answer', answer: hitTest(s.frame), safe: true });
   }, []);
   useEffect(() => {
@@ -149,16 +165,32 @@ export function GamePage({
     };
   }, [match?.id, match?.turnIndex, prefs.timerSeconds]);
   useEffect(() => {
-    if (playing && (!sensors.frame.valid || !sensors.bandConnected))
-      onAction({
+    if (!playing || sensors.inputReady) return;
+    // I comandi sono già bloccati da inputReady. Un singolo ritardo del browser
+    // (per esempio caricando il campo 3D) non deve richiedere una nuova conferma.
+    const timer = window.setTimeout(() => {
+      const current = ref.current;
+      if (current.sensors.inputReady || current.match?.phase !== 'playing') return;
+      current.onAction({
         type: 'pause',
-        reason: !sensors.bandConnected
-          ? 'SynapBand disconnesso. Ricollegalo e conferma per riprendere.'
-          : (sensors.frame.reason ?? 'Tracciamento incerto.'),
+        reason:
+          current.sensors.usesBand && (!current.sensors.bandConnected || !current.sensors.bandReal)
+            ? 'Questa modalità richiede il SynapBand collegato. Collega il braccialetto in Impostazioni oppure scegli Solo webcam o Mouse e tastiera.'
+            : (current.sensors.frame.reason ?? 'Tracciamento incerto.'),
       });
-  }, [playing, sensors.frame.valid, sensors.frame.reason, sensors.bandConnected, onAction]);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [
+    playing,
+    sensors.inputReady,
+    sensors.frame.reason,
+    sensors.bandConnected,
+    sensors.bandReal,
+    sensors.usesBand,
+    onAction,
+  ]);
   useEffect(() => {
-    if (previousSource.current !== sensors.source || previousPrefs.current !== prefs) {
+    if (previousSource.current !== sensors.inputMode || previousPrefs.current !== prefs) {
       if (playing)
         onAction({
           type: 'pause',
@@ -168,9 +200,9 @@ export function GamePage({
       dwell.current = null;
       readySince.current = null;
     }
-    previousSource.current = sensors.source;
+    previousSource.current = sensors.inputMode;
     previousPrefs.current = prefs;
-  }, [sensors.source, prefs, playing, onAction]);
+  }, [sensors.inputMode, prefs, playing, onAction]);
   useEffect(() => {
     const frame = sensors.frame;
     // Nella corsa la risposta è la corsia al bivio: rilascio a gesto e mira stabile non servono.
@@ -244,22 +276,22 @@ export function GamePage({
   // con tracciamento valido; in pausa la porta resta ferma dov'era.
   useEffect(() => {
     elapsed.current = 0;
-    setProgress(0);
-  }, [match?.id, match?.turnIndex, match?.questionCursor]);
+    setGate({ key: gateKey, progress: 0 });
+  }, [gateKey]);
   useEffect(() => {
     if (!runner || !playing) return;
     let id = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const { sensors: s, prefs: p } = ref.current;
-      if (s.frame.valid && s.bandConnected) elapsed.current += Math.min(100, now - last);
+      if (s.inputReady) elapsed.current += Math.min(100, now - last);
       last = now;
-      setProgress(gateProgress(elapsed.current, p.runnerSeconds));
+      setGate({ key: gateKey, progress: gateProgress(elapsed.current, p.runnerSeconds) });
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [runner, playing]);
+  }, [runner, playing, gateKey]);
   useEffect(() => {
     if (!runner) return;
     if (!sensors.frame.valid) return;
@@ -271,6 +303,13 @@ export function GamePage({
     if (choice === undefined) return;
     onAction({ type: 'answer', answer: choice, safe: true, cursor: match.questionCursor });
   }, [runner, playing, progress, lane, match, onAction]);
+  const warnedGate = useRef<string | null>(null);
+  useEffect(() => {
+    if (runner && playing && progress >= 0.75 && warnedGate.current !== gateKey) {
+      warnedGate.current = gateKey;
+      void ref.current.sensors.vibrate('turn');
+    }
+  }, [runner, playing, progress, gateKey]);
   const passKey =
     runner && playing && match.lastResult?.correct && match.streak > 0
       ? match.questionCursor
@@ -415,10 +454,14 @@ export function GamePage({
                     value={shotMode}
                     onChange={(e) => setShotMode(e.target.value as typeof shotMode)}
                   >
-                    <option value="bow">Arco: apri la mano dietro</option>
+                    <option value="bow" disabled={sensors.inputMode === 'band'}>
+                      Arco: apri la mano dietro
+                    </option>
                     <option value="dwell">Mira stabile: tiro automatico</option>
                     <option value="button">Pulsante del mouse</option>
-                    <option value="gesture">Flessione del braccio</option>
+                    <option value="gesture" disabled={sensors.inputMode === 'band'}>
+                      Flessione del braccio
+                    </option>
                   </select>
                 </label>
                 <p>
@@ -438,11 +481,13 @@ export function GamePage({
               {runner && match ? (
                 <>
                   <RunnerField
+                    inputLabel={INPUT_LABELS[sensors.inputMode]}
+                    movementHint={movementHint}
                     lane={lane}
                     progress={progress}
                     enabled={!!playing && sensors.frame.valid}
                     running={!!playing && sensors.frame.valid && progress < 1}
-                    manual={sensors.source === 'manual'}
+                    manual={sensors.inputMode === 'manual'}
                     reducedMotion={prefs.reducedMotion}
                     color={profile.color}
                     streak={match.streak}
@@ -469,9 +514,11 @@ export function GamePage({
                 </>
               ) : (
                 <ArcheryField
+                  inputLabel={INPUT_LABELS[sensors.inputMode]}
+                  movementHint={movementHint}
                   aim={sensors.frame}
                   enabled={!!playing && sensors.frame.valid}
-                  manual={sensors.source === 'manual'}
+                  manual={sensors.inputMode === 'manual'}
                   reducedMotion={prefs.reducedMotion}
                   shot={shot}
                   onAim={aim}
@@ -502,17 +549,25 @@ export function GamePage({
                     )}
                     <p className="raise-hand">
                       <span aria-hidden="true">✋</span>
-                      {sensors.bandReal && sensors.source !== 'camera'
+                      {!sensors.usesCamera
                         ? 'Premi «Sono pronto» quando vuoi partire.'
                         : match.phase === 'paused'
                           ? 'Alza la mano per riprendere.'
                           : 'Alza la mano se sei pronto!'}
                     </p>
                     <small className="turn-hint">
-                      {match.phase === 'paused'
-                        ? 'La fotocamera e il SynapBand riconoscono la mano alzata.'
-                        : `Passa il SynapBand a ${profile.name}. La fotocamera e il SynapBand riconoscono la mano alzata.`}
+                      {sensors.usesBand
+                        ? `Passa il SynapBand a ${profile.name}. Inclina il polso per muoverti e premi Sono pronto.`
+                        : sensors.usesCamera
+                          ? 'La webcam riconosce la mano alzata. Puoi anche premere Sono pronto.'
+                          : 'Usa mouse, frecce e pulsanti. Premi Sono pronto quando vuoi partire.'}
                     </small>
+                    {sensors.usesBand && (!sensors.bandReal || !sensors.bandConnected) && (
+                      <p className="inline-error" role="status">
+                        Collega il SynapBand in Impostazioni per usare questa modalità, oppure
+                        scegli Solo webcam o Mouse e tastiera.
+                      </p>
+                    )}
                     {sensors.source === 'camera' && (
                       <p
                         className={`camera-status ${sensors.frame.valid ? 'ok' : 'warn'}`}
@@ -532,7 +587,7 @@ export function GamePage({
                         className="text-button"
                         onClick={() => {
                           sensors.camera.stop();
-                          sensors.setSource('manual');
+                          sensors.setInputMode('manual');
                         }}
                       >
                         Usa controlli manuali
@@ -540,7 +595,7 @@ export function GamePage({
                     )}
                     <button
                       className="button secondary small"
-                      disabled={!readyAllowed || !sensors.bandConnected || !sensors.frame.valid}
+                      disabled={!readyAllowed || !sensors.inputReady}
                       onClick={() => onAction({ type: 'confirm', safe: true })}
                     >
                       <Play size={15} />
@@ -619,7 +674,7 @@ export function GamePage({
               ) : playing && runner ? (
                 <>
                   <div className="runner-shortcuts">
-                    {sensors.source === 'manual' &&
+                    {sensors.inputMode === 'manual' &&
                       LANES.map((l) => (
                         <button
                           key={String(l.answer)}
@@ -649,7 +704,7 @@ export function GamePage({
               ) : playing ? (
                 <>
                   <div className="aim-shortcuts">
-                    {sensors.source === 'manual' &&
+                    {sensors.inputMode === 'manual' &&
                       TARGETS.map((t) => (
                         <button
                           key={String(t.answer)}
@@ -683,23 +738,26 @@ export function GamePage({
               ) : null}
             </div>
           </section>
-          {sensors.source === 'manual' && prefs.releaseMode === 'gesture' && playing && !runner && (
-            <div className="card sim-draw">
-              <label>
-                Tensione dell’arco simulata
-                <input
-                  aria-label="Tensione simulata"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  defaultValue="0"
-                  onChange={(e) => sensors.setDraw(Number(e.target.value))}
-                />
-              </label>
-              <span>Porta sopra la soglia, mantieni, poi rilascia.</span>
-            </div>
-          )}
+          {sensors.inputMode === 'manual' &&
+            prefs.releaseMode === 'gesture' &&
+            playing &&
+            !runner && (
+              <div className="card sim-draw">
+                <label>
+                  Tensione dell’arco simulata
+                  <input
+                    aria-label="Tensione simulata"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    defaultValue="0"
+                    onChange={(e) => sensors.setDraw(Number(e.target.value))}
+                  />
+                </label>
+                <span>Porta sopra la soglia, mantieni, poi rilascia.</span>
+              </div>
+            )}
         </div>
       </div>
     </>

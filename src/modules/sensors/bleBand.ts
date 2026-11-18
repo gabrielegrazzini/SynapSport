@@ -162,8 +162,12 @@ type BtBluetooth = {
 };
 
 export function bluetoothSupport(): string | null {
-  if (typeof navigator === 'undefined' || !('bluetooth' in navigator))
-    return 'Questo browser non supporta Web Bluetooth. Usa Chrome o Edge su computer o Android.';
+  if (
+    typeof navigator === 'undefined' ||
+    typeof (navigator as Navigator & { bluetooth?: BtBluetooth }).bluetooth?.requestDevice !==
+      'function'
+  )
+    return 'Web Bluetooth non è disponibile. Usa Chrome o Edge su Windows, macOS o Android. Su Chrome per Linux può servire abilitare “Experimental Web Platform features” in chrome://flags e riavviare il browser.';
   if (typeof window !== 'undefined' && !window.isSecureContext)
     return 'Web Bluetooth funziona solo su https o su localhost.';
   return null;
@@ -188,6 +192,15 @@ export class WebBluetoothBand implements BandTransport {
   packets = 0;
   private live = false;
   private manualDisconnect = false;
+  private session = 0;
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  private lastPacketAt = 0;
+  private writes: Promise<void> = Promise.resolve();
+  error: string | null = null;
+
+  get gattConnected() {
+    return !!this.device?.gatt?.connected && !!this.hapticChar;
+  }
 
   get deviceName() {
     return this.device?.name ?? SYNAPBAND_NAME;
@@ -206,24 +219,72 @@ export class WebBluetoothBand implements BandTransport {
       this.device.addEventListener('gattserverdisconnected', this.onGattDisconnected);
     }
     this.manualDisconnect = false;
-    await this.openGatt();
+    this.error = null;
+    const session = ++this.session;
+    try {
+      await this.openGatt(session);
+    } catch (error) {
+      if (session === this.session) {
+        this.disconnect();
+        // Una nuova scelta permette di cambiare dispositivo o firmware dopo un errore GATT.
+        this.device?.removeEventListener('gattserverdisconnected', this.onGattDisconnected);
+        this.device = null;
+      }
+      // NotFoundError durante la scelta significa annullamento; durante la scoperta
+      // GATT significa invece servizio/caratteristica assente e va mostrato all'utente.
+      if (error instanceof DOMException && error.name === 'NotFoundError')
+        throw new Error(
+          'Il dispositivo non espone i servizi SynapBand richiesti. Controlla che sia installato il firmware SynapSport per XIAO nRF52840 Sense.',
+        );
+      throw error;
+    }
   }
 
-  private async openGatt() {
+  private async openGatt(session: number) {
     const gatt = this.device?.gatt;
     if (!gatt) throw new Error('Il dispositivo scelto non espone servizi Bluetooth.');
     const server = await gatt.connect();
+    if (session !== this.session || this.manualDisconnect) {
+      server.disconnect();
+      throw new Error('Collegamento annullato.');
+    }
     const service = await server.getPrimaryService(SYNAPBAND_SERVICE);
-    this.imuChar?.removeEventListener('characteristicvaluechanged', this.onValue);
-    this.imuChar = await service.getCharacteristic(SYNAPBAND_IMU);
-    this.hapticChar = await service.getCharacteristic(SYNAPBAND_HAPTIC);
+    const imuChar = await service.getCharacteristic(SYNAPBAND_IMU);
+    const hapticChar = await service.getCharacteristic(SYNAPBAND_HAPTIC);
+    if (session !== this.session || this.manualDisconnect)
+      throw new Error('Collegamento annullato.');
+    this.clearNotifications();
+    this.imuChar = imuChar;
+    this.hapticChar = hapticChar;
     this.lastSeq = null;
     this.live = false;
     this.neutral = null;
     this.packets = 0;
     this.orientation.reset();
+    this.error = null;
+    this.lastPacketAt = performance.now();
     this.imuChar.addEventListener('characteristicvaluechanged', this.onValue);
     await this.imuChar.startNotifications();
+    if (session !== this.session || this.manualDisconnect) return;
+    this.watchdog = setInterval(() => {
+      const silentFor = performance.now() - this.lastPacketAt;
+      if (this.live && silentFor > 1000) {
+        this.live = false;
+        this.error = 'I dati di movimento si sono interrotti. Avvicina il SynapBand o ricollegalo.';
+        this.emitStatus('disconnected');
+      } else if (!this.live && silentFor > 8000 && !this.error) {
+        this.error =
+          'Bluetooth collegato, ma nessun dato IMU ricevuto. Controlla il firmware per XIAO nRF52840 Sense e il sensore della scheda. Puoi provare separatamente la vibrazione.';
+      }
+    }, 500);
+  }
+
+  private clearNotifications() {
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+    this.imuChar?.removeEventListener('characteristicvaluechanged', this.onValue);
+    this.imuChar = null;
+    this.hapticChar = null;
   }
 
   // Lo stato diventa "connected" solo al primo pacchetto valido ricevuto.
@@ -231,11 +292,17 @@ export class WebBluetoothBand implements BandTransport {
     const value = (event.target as BtCharacteristic).value;
     if (!value) return;
     const raw = decodeImuPacket(value);
-    if (!raw || !isNewer(raw.seq, this.lastSeq)) return;
+    if (!raw) {
+      this.error = `Firmware non compatibile: ricevuti ${value.byteLength} byte, versione ${value.byteLength ? value.getUint8(0) : 'assente'}. Servono pacchetti BLE v1 di 16 byte.`;
+      return;
+    }
+    if (!isNewer(raw.seq, this.lastSeq)) return;
     this.lastSeq = raw.seq;
     this.packets++;
     // L'orologio della scheda non viene usato: il campione prende il tempo di arrivo sull'host.
     const timestamp = performance.now();
+    this.lastPacketAt = timestamp;
+    this.error = null;
     const sample: ImuSample = {
       timestamp,
       simulated: false,
@@ -255,23 +322,27 @@ export class WebBluetoothBand implements BandTransport {
   private onGattDisconnected = () => {
     const wasLive = this.live;
     this.live = false;
-    this.imuChar = null;
-    this.hapticChar = null;
+    this.clearNotifications();
     if (wasLive) this.emitStatus('disconnected');
-    if (!this.manualDisconnect) void this.reconnect();
+    if (!this.manualDisconnect) {
+      this.error = 'Collegamento Bluetooth perso. Provo a ricollegare il SynapBand…';
+      void this.reconnect(++this.session);
+    }
   };
 
-  private async reconnect() {
-    for (let i = 0; i < RECONNECT_ATTEMPTS && !this.manualDisconnect; i++) {
+  private async reconnect(session: number) {
+    for (let i = 0; i < RECONNECT_ATTEMPTS; i++) {
       await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
-      if (this.manualDisconnect) return;
+      if (this.manualDisconnect || session !== this.session) return;
       try {
-        await this.openGatt();
+        await this.openGatt(session);
         return;
       } catch {
         /* riprova */
       }
     }
+    if (session === this.session && !this.manualDisconnect)
+      this.error = 'SynapBand disconnesso. Premi Scollega e poi Collega SynapBand per riprovare.';
   }
 
   private emitStatus(status: BandStatus) {
@@ -296,21 +367,27 @@ export class WebBluetoothBand implements BandTransport {
     };
   }
 
-  async vibrate(pattern: HapticPattern) {
+  vibrate(pattern: HapticPattern): Promise<void> {
     const char = this.hapticChar;
-    if (!char || !this.live) throw new Error('SynapBand disconnesso.');
-    const data = Uint8Array.of(HAPTIC_CODES[pattern]);
-    if (char.writeValueWithoutResponse) await char.writeValueWithoutResponse(data);
-    else await char.writeValue(data);
+    // Chrome rifiuta operazioni GATT sovrapposte. Una coda preserva anche i feedback rapidi.
+    const result = this.writes.then(async () => {
+      if (!char || char !== this.hapticChar || !this.gattConnected)
+        throw new Error('SynapBand disconnesso.');
+      const data = Uint8Array.of(HAPTIC_CODES[pattern]);
+      if (char.writeValueWithoutResponse) await char.writeValueWithoutResponse(data);
+      else await char.writeValue(data);
+    });
+    this.writes = result.catch(() => {});
+    return result;
   }
 
   disconnect() {
     this.manualDisconnect = true;
+    this.session++;
     const wasLive = this.live;
     this.live = false;
-    this.imuChar?.removeEventListener('characteristicvaluechanged', this.onValue);
-    this.imuChar = null;
-    this.hapticChar = null;
+    this.clearNotifications();
+    this.error = null;
     if (this.device?.gatt?.connected) this.device.gatt.disconnect();
     if (wasLive) this.emitStatus('disconnected');
   }

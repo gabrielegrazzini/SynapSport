@@ -74,7 +74,7 @@ export function MovementCalibration({
   onClose: () => void;
   onSave: (patch: Partial<Preferences>) => void;
 }) {
-  const source: Source = sensors.bandReal ? 'band' : sensors.source;
+  const source: Source = sensors.usesBand ? 'band' : sensors.source;
   const [arm, setArm] = useState(profile.preferences.arm);
   const [index, setIndex] = useState(-1); // -1 = introduzione
   const [recording, setRecording] = useState(false);

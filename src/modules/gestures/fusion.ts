@@ -34,7 +34,9 @@ export class FusionEngine {
     imu: ImuSample | null,
     prefs: Preferences,
     now: number,
+    mode: 'combined' | 'primary' | 'band' = 'combined',
   ): FusedFrame {
+    const needsImu = mode !== 'primary';
     let reason: string | null = null;
     if (
       !primary ||
@@ -43,9 +45,9 @@ export class FusionEngine {
       primary.confidence < 0.65
     )
       reason = 'Tracciamento non disponibile: ritrova una posizione comoda.';
-    else if (!imu || now - imu.timestamp > 250 || imu.timestamp > now + 50)
+    else if (needsImu && (!imu || now - imu.timestamp > 250 || imu.timestamp > now + 50))
       reason = 'In attesa dei dati SynapBand.';
-    else if (Math.abs(primary.timestamp - imu.timestamp) > 250)
+    else if (needsImu && imu && Math.abs(primary.timestamp - imu.timestamp) > 250)
       reason = 'Sensori non sincronizzati.';
     else if (
       ![
@@ -54,14 +56,18 @@ export class FusionEngine {
         primary.draw,
         primary.confidence,
         primary.timestamp,
-        imu.timestamp,
-        ...Object.values(imu.orientation),
-        ...Object.values(imu.acceleration),
-        ...Object.values(imu.angularVelocity),
+        ...(needsImu && imu
+          ? [
+              imu.timestamp,
+              ...Object.values(imu.orientation),
+              ...Object.values(imu.acceleration),
+              ...Object.values(imu.angularVelocity),
+            ]
+          : []),
       ].every(Number.isFinite)
     )
       reason = 'Dati del sensore non validi.';
-    if (reason || !primary || !imu) {
+    if (reason || !primary || (needsImu && !imu)) {
       this.reset();
       return {
         x: 0.5,
@@ -72,19 +78,28 @@ export class FusionEngine {
         motion: 0,
         reason,
         cameraReal: primary?.source === 'camera',
-        imuSimulated: imu?.simulated ?? true,
+        imuSimulated: needsImu && !!imu?.simulated,
       };
     }
     const imuPoint = {
-      x: clamp(0.5 + imu.orientation.yaw / 90),
-      y: clamp(0.5 - imu.orientation.pitch / 90),
+      x: clamp(0.5 + ((imu?.orientation.yaw ?? 0) / 90) * prefs.sensitivity),
+      y: clamp(0.5 - ((imu?.orientation.pitch ?? 0) / 90) * prefs.sensitivity),
     };
-    const gyro = Math.hypot(...Object.values(imu.angularVelocity));
-    const acceleration = Math.abs(Math.hypot(...Object.values(imu.acceleration)) - 9.81);
-    const mapped = remap(
-      { x: primary.x * 0.8 + imuPoint.x * 0.2, y: primary.y * 0.8 + imuPoint.y * 0.2 },
-      prefs,
-    );
+    const gyro = needsImu && imu ? Math.hypot(...Object.values(imu.angularVelocity)) : 0;
+    const acceleration =
+      needsImu && imu ? Math.abs(Math.hypot(...Object.values(imu.acceleration)) - 9.81) : 0;
+    // Video e IMU hanno calibrazioni diverse: si mappano prima di combinarli.
+    // L'IMU è già calibrata sullo spazio del polso nel profilo.
+    const cameraPoint = remap(primary, prefs);
+    const mapped =
+      mode === 'band'
+        ? imuPoint
+        : mode === 'primary'
+          ? cameraPoint
+          : {
+              x: cameraPoint.x * 0.8 + imuPoint.x * 0.2,
+              y: cameraPoint.y * 0.8 + imuPoint.y * 0.2,
+            };
     const dt = this.previousTime ? Math.max(1, now - this.previousTime) : 33;
     const alpha = 1 - Math.exp(-dt / (gyro > 30 ? 45 : 80));
     const smooth = this.previous
@@ -103,7 +118,7 @@ export class FusionEngine {
       motion: gyro + acceleration * 8,
       reason: null,
       cameraReal: primary.source === 'camera',
-      imuSimulated: imu.simulated,
+      imuSimulated: needsImu && !!imu?.simulated,
     };
   }
 }

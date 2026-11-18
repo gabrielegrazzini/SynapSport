@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Watch } from 'lucide-react';
-import type { Sensors } from '../modules/sensors/useSensors';
+import { INPUT_LABELS, type InputMode, type Sensors } from '../modules/sensors/useSensors';
 import { PageHeading, Tag } from './shared';
 import { BandTestCard } from './BandTestCard';
 import { CameraPanel } from './CameraPanel';
@@ -15,11 +15,53 @@ export function SensorsPage({ sensors }: { sensors: Sensors }) {
       </PageHeading>
       <div className="sensor-layout single">
         <div>
+          <section
+            className="card sensor-card input-settings"
+            aria-labelledby="input-settings-title"
+          >
+            <h2 id="input-settings-title">Come vuoi giocare?</h2>
+            <label>
+              Modalità di movimento
+              <select
+                aria-label="Modalità di movimento"
+                value={sensors.inputMode}
+                onChange={(e) => sensors.setInputMode(e.target.value as InputMode)}
+              >
+                {Object.entries(INPUT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {sensors.inputMode === 'band'
+                ? 'Inclina il polso per mirare o cambiare corsia. Non serve la videocamera. Nell’arco tieni la mira ferma per tirare; il pulsante resta disponibile.'
+                : sensors.inputMode === 'combined'
+                  ? 'La webcam segue il braccio e il SynapBand contribuisce alla mira. Servono entrambi: se uno perde il movimento, il gioco si ferma.'
+                  : sensors.inputMode === 'camera'
+                    ? 'La webcam segue il movimento. Puoi giocare senza braccialetto; se lo colleghi, puoi comunque ricevere le vibrazioni.'
+                    : 'Gioca con mouse, frecce e pulsanti. Nessuna webcam o braccialetto richiesti.'}
+            </p>
+            <label className="haptics-toggle">
+              <input
+                type="checkbox"
+                checked={sensors.hapticsEnabled}
+                onChange={(e) => sensors.setHapticsEnabled(e.target.checked)}
+              />
+              Vibrazioni nei giochi
+            </label>
+            <p className="small-note">
+              Con SynapBand collegato: una vibrazione breve all’inizio del turno, al tiro e prima
+              del bivio; due brevi per una risposta corretta; una lunga per un errore. Puoi
+              riceverle anche giocando con la sola webcam.
+            </p>
+          </section>
           <section className="camera-device" aria-label="Prova della fotocamera">
             <CameraPanel sensors={sensors} />
             <p className="small-note">
-              Prova qui l’inquadratura. La levetta Webcam nella barra in alto attiva il controllo
-              con la telecamera per la partita.
+              Prova qui l’inquadratura. Scegli Solo webcam o Webcam + SynapBand per usare la
+              telecamera nella partita.
             </p>
           </section>
           <BandTestCard sensors={sensors} />
