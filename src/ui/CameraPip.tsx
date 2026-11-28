@@ -1,44 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { POSE_CONNECTIONS } from '../modules/sensors/camera';
 import type { Sensors } from '../modules/sensors/useSensors';
 
-// Collegamenti tra i 33 punti di MediaPipe Pose (viso, busto, braccia, gambe).
-const CONNECTIONS: [number, number][] = [
-  [0, 1],
-  [1, 2],
-  [2, 3],
-  [3, 7],
-  [0, 4],
-  [4, 5],
-  [5, 6],
-  [6, 8],
-  [9, 10],
-  [11, 12],
-  [11, 23],
-  [12, 24],
-  [23, 24],
-  [11, 13],
-  [13, 15],
-  [15, 17],
-  [15, 19],
-  [15, 21],
-  [17, 19],
-  [12, 14],
-  [14, 16],
-  [16, 18],
-  [16, 20],
-  [16, 22],
-  [18, 20],
-  [23, 25],
-  [25, 27],
-  [27, 29],
-  [29, 31],
-  [27, 31],
-  [24, 26],
-  [26, 28],
-  [28, 30],
-  [30, 32],
-  [28, 32],
-];
 // Spalla, gomito e polso del braccio che controlla il gioco.
 const ARM = { left: [11, 13, 15], right: [12, 14, 16] } as const;
 const MIN_VISIBILITY = 0.5;
@@ -96,7 +59,7 @@ export function CameraPip({
       const isArm = (a: number, b: number) => arm.includes(a) && arm.includes(b);
       const unit = Math.max(1.5, width / 160);
       ctx.lineCap = 'round';
-      for (const [a, b] of CONNECTIONS) {
+      for (const [a, b] of POSE_CONNECTIONS) {
         if (!visible(a) || !visible(b)) continue;
         const p = at(a);
         const q = at(b);

@@ -24,7 +24,7 @@ export const INPUT_LABELS: Record<InputMode, string> = {
   band: 'Solo SynapBand',
   combined: 'Webcam + SynapBand',
 };
-export function useSensors(preferences: Preferences) {
+export function useSensors(preferences: Preferences, cameraEnabled = true) {
   const [band] = useState(() => new SynapBand());
   const [camera] = useState(() => new CameraInput());
   const [bandConnected, setBandConnected] = useState(false);
@@ -153,9 +153,9 @@ export function useSensors(preferences: Preferences) {
     };
   }, [band, camera]);
   useEffect(() => {
-    if (usesCamera) void camera.start();
+    if (usesCamera && cameraEnabled) void camera.start();
     else camera.stop();
-  }, [camera, usesCamera]);
+  }, [camera, usesCamera, cameraEnabled]);
   useEffect(() => {
     fusion.current.reset();
   }, [preferences, inputMode]);
@@ -167,7 +167,7 @@ export function useSensors(preferences: Preferences) {
     manual.current = { ...manual.current, draw };
   };
   /** Va chiamato da un clic: apre la scelta del dispositivo Bluetooth. */
-  const connectRealBand = async () => {
+  const connectRealBand = useCallback(async () => {
     if (bandConnecting) return;
     setBandError(null);
     setBandConnecting(true);
@@ -180,12 +180,12 @@ export function useSensors(preferences: Preferences) {
     } finally {
       setBandConnecting(false);
     }
-  };
-  const switchToSimulatedBand = () => {
+  }, [band, bandConnecting]);
+  const switchToSimulatedBand = useCallback(() => {
     setBandError(null);
     setBandReal(false);
     void band.useSimulator();
-  };
+  }, [band]);
   const vibrate = async (pattern: HapticPattern) => {
     if (!hapticsEnabled) return false;
     try {

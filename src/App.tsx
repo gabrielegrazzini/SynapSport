@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   BookOpen,
   CircleHelp,
   House,
@@ -24,6 +25,7 @@ import {
 } from './modules/turns/match';
 import { INPUT_LABELS, type InputMode, useSensors } from './modules/sensors/useSensors';
 import { MovementCalibration } from './ui/MovementCalibration';
+import { MovementDemo } from './ui/MovementDemo';
 import { GamePage } from './ui/GamePage';
 import { HomePage } from './ui/HomePage';
 import { MaterialsPage } from './ui/MaterialsPage';
@@ -33,12 +35,14 @@ import { SettingsPage } from './ui/SettingsPage';
 import { SplashScreen } from './ui/SplashScreen';
 import { Logo, Modal } from './ui/shared';
 
-type View = 'home' | 'quiz' | 'play' | 'settings';
+type View = 'home' | 'quiz' | 'play' | 'settings' | 'movement';
+const MOVEMENT_HASH = '#movimento';
 // Menu come nel mockup: Home e Quiz e materiali in alto; Gioca e Impostazioni in basso.
 type NavItem = { id: View; label: string; icon: typeof Users };
 const topNavigation: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'quiz', label: 'Quiz e materiali', icon: BookOpen },
+  { id: 'movement', label: 'Mappa dei movimenti', icon: Activity },
 ];
 const bottomNavigation: NavItem[] = [
   { id: 'play', label: 'Gioca', icon: Play },
@@ -63,7 +67,9 @@ function exitFullscreen() {
 
 export default function App() {
   // La schermata del logo aspetta un clic; nei test automatici (navigator.webdriver) si salta.
-  const [showSplash, setShowSplash] = useState(() => !navigator.webdriver);
+  const [showSplash, setShowSplash] = useState(
+    () => !navigator.webdriver && window.location.hash !== MOVEMENT_HASH,
+  );
   // Funzione stabile: se cambiasse a ogni aggiornamento (i sensori aggiornano la pagina di
   // continuo) i timer della schermata del logo ripartirebbero sempre e non si chiuderebbe da sola.
   const hideSplash = useCallback(() => setShowSplash(false), []);
@@ -80,6 +86,26 @@ export default function App() {
   const [data, setData] = useState(loaded.data);
   const [warning, setWarning] = useState(loaded.warning);
   const [view, setView] = useState<View>('home');
+  const [movementOpen, setMovementOpen] = useState(() => window.location.hash === MOVEMENT_HASH);
+  const openMovement = () => {
+    window.location.hash = MOVEMENT_HASH;
+    setMovementOpen(true);
+    setMobileNav(false);
+  };
+  const closeMovement = useCallback(() => {
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search,
+    );
+    setMovementOpen(false);
+    setView('home');
+  }, []);
+  useEffect(() => {
+    const updateMovement = () => setMovementOpen(window.location.hash === MOVEMENT_HASH);
+    window.addEventListener('hashchange', updateMovement);
+    return () => window.removeEventListener('hashchange', updateMovement);
+  }, []);
   const [openTopic, setOpenTopic] = useState<string | null>(null);
   // Gioca si separa dal resto: Home riporta dove si era prima.
   const homeView = useRef<View>('home');
@@ -108,7 +134,7 @@ export default function App() {
   );
   const calibrationProfile =
     calibrationId === 'guest' ? guest : data.profiles.find((p) => p.id === calibrationId);
-  const sensors = useSensors((calibrationProfile ?? activeProfile).preferences);
+  const sensors = useSensors((calibrationProfile ?? activeProfile).preferences, !movementOpen);
   // Etichetta del SynapBand in alto: il simulatore si nomina solo in sviluppo (npm run dev).
   const bandShownConnected = sensors.bandConnected && (sensors.bandReal || import.meta.env.DEV);
   const bandLabel = sensors.bandReal
@@ -230,6 +256,10 @@ export default function App() {
     );
   }, [activeProfile.preferences.reducedMotion]);
   const navigate = (next: View) => {
+    if (next === 'movement') {
+      openMovement();
+      return;
+    }
     if (next === 'play') {
       if (view !== 'play') homeView.current = view;
       enterFullscreen();
@@ -242,6 +272,14 @@ export default function App() {
     setView(next);
     setMobileNav(false);
   };
+  useEffect(() => {
+    if (movementOpen && view === 'play') {
+      dispatch({
+        type: 'pause',
+        reason: 'Hai aperto la prova movimento. Conferma per riprendere.',
+      });
+    }
+  }, [movementOpen, view, dispatch]);
   const calibrate = (id: string) => {
     dispatch({ type: 'pause', reason: 'Calibrazione completata? Conferma quando sei pronto.' });
     setCalibrationId(id);
@@ -327,6 +365,23 @@ export default function App() {
       );
     else navigate('quiz');
   };
+
+  if (movementOpen) {
+    return (
+      <MovementDemo
+        onExit={closeMovement}
+        initialSide={activeProfile.preferences.arm}
+        reducedMotion={activeProfile.preferences.reducedMotion}
+        band={sensors.band}
+        bandReal={sensors.bandReal}
+        bandConnected={sensors.bandConnected}
+        bandConnecting={sensors.bandConnecting}
+        bandError={sensors.bandError}
+        connectRealBand={sensors.connectRealBand}
+        switchToSimulatedBand={sensors.switchToSimulatedBand}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -468,6 +523,7 @@ export default function App() {
               data={data}
               bandConnected={bandShownConnected}
               onPlay={() => navigate('play')}
+              onMovement={openMovement}
               onResume={() => {
                 navigate('play');
                 setInGame(true);

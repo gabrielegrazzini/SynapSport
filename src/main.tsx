@@ -9,5 +9,6 @@ import './styles.css';
 import './brand.css';
 import './play.css';
 import './theme.css';
+import './movement.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

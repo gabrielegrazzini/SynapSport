@@ -7,6 +7,7 @@ async function bluetoothFixture(
   await page.addInitScript(({ silent, failWrite }) => {
     let seq = 0;
     let angle = 0;
+    let angularVelocity = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
     const writes: number[] = [];
     const imu = new EventTarget() as EventTarget & {
@@ -21,6 +22,7 @@ async function bluetoothFixture(
           packet.setUint16(2, seq++, true);
           packet.setInt16(6, Math.round(1000 * Math.sin(angle)), true);
           packet.setInt16(8, Math.round(1000 * Math.cos(angle)), true);
+          packet.setInt16(10, Math.round(angularVelocity * 10), true);
           imu.value = packet;
           imu.dispatchEvent(new Event('characteristicvaluechanged'));
         }, 20);
@@ -65,6 +67,9 @@ async function bluetoothFixture(
         writes,
         tilt: (degrees = 30) => {
           angle = (degrees * Math.PI) / 180;
+        },
+        rotate: (rate: number) => {
+          angularVelocity = rate;
         },
         stop: () => clearInterval(timer),
         disconnect: () => gatt.disconnect(),
@@ -278,4 +283,72 @@ test('BLE: un comando rifiutato mostra l’errore senza confermare la vibrazione
   await card.getByRole('button', { name: 'Tocca a te', exact: true }).click();
   await expect(card.getByRole('alert')).toContainText('Scrittura Bluetooth fallita');
   await expect(card.getByText(/Inviato «/)).toHaveCount(0);
+});
+
+test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prova', async ({
+  page,
+}) => {
+  await bluetoothFixture(page);
+  await page.getByRole('navigation').getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Apri la demo movimento' }).click();
+  await expect(page).toHaveURL(/#movimento$/);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByText('Dati Bluetooth in diretta')).toBeVisible();
+  const cameraView = page.locator('.movement-viewport');
+  const desktop = await cameraView.boundingBox();
+  expect(desktop?.width).toBeGreaterThan(650);
+  expect(desktop?.height).toBeGreaterThan(400);
+  await page.getByLabel('Polso con SynapBand').selectOption('left');
+
+  await page.evaluate(async () => {
+    const path = performance
+      .getEntriesByType('resource')
+      .find((entry) => entry.name.includes('/src/modules/sensors/camera.ts'))!.name;
+    const { CameraInput } = await import(path);
+    (window as any).bandFixture.rotate(70);
+    CameraInput.prototype.start = async function () {
+      this.onState?.('ready', null, null);
+      (window as any).sendMovement = () => {
+        const now = performance.now();
+        for (let i = 0; i <= 7; i++) {
+          const points = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0 }));
+          points[11] = { x: 0.6, y: 0.38, visibility: 1 };
+          points[12] = { x: 0.4, y: 0.38, visibility: 1 };
+          points[15] = { x: 0.64, y: 0.61 - i * 0.025, visibility: 1 };
+          points[16] = { x: 0.36, y: 0.61 - i * 0.025, visibility: 1 };
+          this.onPose?.({ points, timestamp: now - (7 - i) * 65, aspect: 4 / 3 });
+        }
+      };
+    };
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+      if (text === 'SynapBand') this.canvas.dataset.bandMarker = text;
+      if (maxWidth === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, maxWidth);
+    };
+  });
+
+  await page.getByRole('button', { name: 'Attiva webcam' }).click();
+  const lift = page.getByRole('region', { name: 'Solleva la mano' });
+  await page.evaluate(() => (window as any).sendMovement());
+  await expect(lift.getByText('Rilevato · Webcam + SynapBand', { exact: true })).toBeVisible();
+  await expect(lift.getByText('Rilevato · Webcam', { exact: true })).toBeVisible();
+  await expect(page.locator('.movement-overlay')).toHaveAttribute('data-band-marker', 'SynapBand');
+
+  await page
+    .getByRole('button', { name: 'Non riesco · Sposta la mano verso l’esterno · Mano destra' })
+    .click();
+  await expect(page.getByText('Non riesco · indicato da te')).toBeVisible();
+  await page.getByRole('button', { name: 'Nuova prova' }).click();
+  await expect(page.getByText('0 su 4 rilevati')).toBeVisible();
+  await expect(page.getByText('Da provare', { exact: true })).toHaveCount(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await cameraView.boundingBox();
+  const results = await page
+    .getByRole('complementary', { name: 'Gesti della prova' })
+    .boundingBox();
+  expect(mobile?.width).toBeLessThanOrEqual(390);
+  expect(results?.y).toBeGreaterThan(mobile!.y + mobile!.height);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Avvia una partita' })).toBeVisible();
 });

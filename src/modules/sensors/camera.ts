@@ -6,6 +6,46 @@ import type { MotionInput, MotionSample } from './contracts';
 export type CameraState = 'off' | 'loading' | 'ready' | 'error';
 /** Punto del corpo trovato da MediaPipe: coordinate normalizzate dell'immagine e visibilità. */
 export type BodyPoint = { x: number; y: number; visibility: number };
+export type PoseFrame = { points: BodyPoint[]; timestamp: number; aspect: number };
+
+export const POSE_CONNECTIONS: [number, number][] = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 7],
+  [0, 4],
+  [4, 5],
+  [5, 6],
+  [6, 8],
+  [9, 10],
+  [11, 12],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [11, 13],
+  [13, 15],
+  [15, 17],
+  [15, 19],
+  [15, 21],
+  [17, 19],
+  [12, 14],
+  [14, 16],
+  [16, 18],
+  [16, 20],
+  [16, 22],
+  [18, 20],
+  [23, 25],
+  [25, 27],
+  [27, 29],
+  [29, 31],
+  [27, 31],
+  [24, 26],
+  [26, 28],
+  [28, 30],
+  [30, 32],
+  [28, 32],
+];
+
 export class CameraInput implements MotionInput {
   private landmarker: PoseLandmarker | null = null;
   private hands: HandLandmarker | null = null;
@@ -23,6 +63,9 @@ export class CameraInput implements MotionInput {
   private landmarks: BodyPoint[] | null = null;
   arm: 'left' | 'right' = 'right';
   onState?: (state: CameraState, stream: MediaStream | null, message: string | null) => void;
+  onPose?: (frame: PoseFrame | null) => void;
+
+  constructor(private readonly manualFallback = true) {}
 
   enableBow(enabled: boolean) {
     this.bowEnabled = enabled;
@@ -84,7 +127,7 @@ export class CameraInput implements MotionInput {
           this.onState?.(
             'error',
             null,
-            'La telecamera è stata scollegata. Puoi riprovare o usare i controlli manuali.',
+            `La telecamera è stata scollegata. Puoi riprovare${this.manualFallback ? ' o usare i controlli manuali' : ''}.`,
           );
         };
       });
@@ -106,13 +149,9 @@ export class CameraInput implements MotionInput {
       video.muted = true;
       video.playsInline = true;
       video.srcObject = stream;
-      await video.play();
-      if (generation !== this.generation) {
-        video.pause();
-        video.srcObject = null;
-        return;
-      }
       this.video = video;
+      await video.play();
+      if (generation !== this.generation) return;
       this.enableBow(this.bowEnabled);
       this.onState?.('ready', stream, null);
       this.timer = setInterval(() => this.detect(), 65);
@@ -124,9 +163,9 @@ export class CameraInput implements MotionInput {
         'error',
         null,
         name === 'NotAllowedError'
-          ? 'Permesso negato. Consenti la webcam nel browser oppure continua con i controlli manuali.'
+          ? `Permesso negato. Consenti la webcam nel browser${this.manualFallback ? ' oppure continua con i controlli manuali' : ' e riprova'}.`
           : name === 'NotFoundError'
-            ? 'Nessuna telecamera trovata. Collega una webcam o usa i controlli manuali.'
+            ? `Nessuna telecamera trovata. Collega una webcam${this.manualFallback ? ' o usa i controlli manuali' : ' e riprova'}.`
             : error instanceof Error
               ? error.message
               : 'Impossibile avviare la telecamera.',
@@ -162,6 +201,7 @@ export class CameraInput implements MotionInput {
       if (!points) {
         this.sample = null;
         this.landmarks = null;
+        this.onPose?.(null);
         return;
       }
       this.landmarks = points.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 0 }));
@@ -187,12 +227,17 @@ export class CameraInput implements MotionInput {
         timestamp: now,
         source: 'camera',
       };
+      this.onPose?.({
+        points: this.landmarks,
+        timestamp: now,
+        aspect: video.videoWidth / video.videoHeight || 1,
+      });
     } catch {
       this.stop();
       this.onState?.(
         'error',
         null,
-        'Tracciamento interrotto. Riattiva la webcam o usa i controlli manuali.',
+        `Tracciamento interrotto. Riattiva la webcam${this.manualFallback ? ' o usa i controlli manuali' : ''}.`,
       );
     }
   }

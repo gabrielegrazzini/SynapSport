@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, GraduationCap, Play, Users, Waves } from 'lucide-react';
+import { Activity, BookOpen, GraduationCap, Play, Users, Waves } from 'lucide-react';
 import type { LocalData } from '../core/types';
 import { playableQuestions } from '../modules/quiz/quiz';
 
@@ -8,6 +8,7 @@ export function HomePage({
   data,
   bandConnected,
   onPlay,
+  onMovement,
   onResume,
   onMaterials,
   onOpenTopic,
@@ -16,6 +17,7 @@ export function HomePage({
   data: LocalData;
   bandConnected: boolean;
   onPlay: () => void;
+  onMovement: () => void;
   onResume: () => void;
   onMaterials: () => void;
   onOpenTopic: (id: string) => void;
@@ -58,11 +60,17 @@ export function HomePage({
       <h1 className="home-title">Home</h1>
       <section className="home-hero">
         <div>
-          <h2>Siete pronti a giocare?</h2>
-          <button className="button primary hero-button" onClick={onPlay}>
-            <Play size={24} />
-            Avvia una partita
-          </button>
+          <h2>Scopri i tuoi movimenti</h2>
+          <div className="home-movement-actions">
+            <button className="button primary hero-button" onClick={onMovement}>
+              <Activity size={22} aria-hidden="true" />
+              Apri la demo movimento
+            </button>
+            <button className="button secondary" onClick={onPlay}>
+              <Play size={18} aria-hidden="true" />
+              Avvia una partita
+            </button>
+          </div>
         </div>
         {illustration && (
           <img
