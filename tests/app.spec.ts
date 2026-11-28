@@ -335,32 +335,39 @@ test('accessibilità automatica delle schermate principali', async ({ page }) =>
   }
 });
 
+async function canvasCamera(page: Page, width: number, height: number) {
+  await page.addInitScript(
+    ({ width, height }) => {
+      // Simulate a camera source, not the pose recognizer: actual WASM/model inference runs.
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d')!;
+        const timer = setInterval(() => {
+          ctx.fillStyle = '#ddd';
+          ctx.fillRect(0, 0, width, height);
+        }, 65);
+        const stream = canvas.captureStream(15);
+        stream.getTracks().forEach((track) => {
+          const stop = track.stop.bind(track);
+          track.stop = () => {
+            clearInterval(timer);
+            stop();
+          };
+        });
+        return stream;
+      };
+    },
+    { width, height },
+  );
+}
+
 test('webcam senza una persona: il modello locale parte ma non autorizza il tiro', async ({
   page,
 }) => {
   test.setTimeout(45000);
-  await page.addInitScript(() => {
-    // Simulate a camera source, not the pose recognizer: actual WASM/model inference runs.
-    navigator.mediaDevices.getUserMedia = async () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 640;
-      canvas.height = 480;
-      const ctx = canvas.getContext('2d')!;
-      const timer = setInterval(() => {
-        ctx.fillStyle = '#ddd';
-        ctx.fillRect(0, 0, 640, 480);
-      }, 65);
-      const stream = canvas.captureStream(15);
-      stream.getTracks().forEach((track) => {
-        const stop = track.stop.bind(track);
-        track.stop = () => {
-          clearInterval(timer);
-          stop();
-        };
-      });
-      return stream;
-    };
-  });
+  await canvasCamera(page, 640, 480);
   await page.goto('/');
   // La webcam si accende dalla levetta nel menu laterale.
   await useCamera(page);
@@ -372,6 +379,43 @@ test('webcam senza una persona: il modello locale parte ma non autorizza il tiro
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Usa controlli manuali', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sono pronto', exact: true })).toBeEnabled();
+});
+
+test('la mappa analizza lo stesso video che mostra e lo allinea alla tela in verticale', async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  await canvasCamera(page, 480, 640);
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    const cameraPlayers: HTMLMediaElement[] = [];
+    Object.assign(window, { cameraPlayers });
+    HTMLMediaElement.prototype.play = function () {
+      if (this instanceof HTMLVideoElement && this.srcObject) cameraPlayers.push(this);
+      return play.call(this);
+    };
+  });
+  await page.goto('/#movimento');
+  await page.getByRole('button', { name: 'Attiva webcam', exact: true }).click();
+  await expect(page.getByText('In cerca del movimento', { exact: true })).toBeVisible({
+    timeout: 30000,
+  });
+  const preview = page.getByLabel('Webcam dal vivo');
+  expect(
+    await preview.evaluate((video) => {
+      const players = (window as Window & { cameraPlayers?: HTMLMediaElement[] }).cameraPlayers;
+      return players?.length === 1 && players[0] === video;
+    }),
+  ).toBe(true);
+  const image = (await preview.boundingBox())!;
+  expect(image.width / image.height).toBeCloseTo(480 / 640, 3);
+  expect(await page.locator('.movement-overlay').boundingBox()).toEqual(image);
+  await page.getByRole('button', { name: 'Spegni webcam', exact: true }).click();
+  expect(
+    await page
+      .locator('.movement-video')
+      .evaluate((video) => (video as HTMLVideoElement).srcObject),
+  ).toBeNull();
 });
 
 test('fotocamera raggiungibile dalle impostazioni con gestione del permesso negato', async ({

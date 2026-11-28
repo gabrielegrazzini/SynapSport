@@ -328,8 +328,24 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
         for (const animation of icon.getAnimations()) animation.finish();
       }
     };
-    CameraInput.prototype.start = async function () {
+    CameraInput.prototype.start = async function (preview: HTMLVideoElement) {
+      let aspect = 4 / 3;
+      const resizeVideo = (width: number, height: number) => {
+        aspect = width / height;
+        Object.defineProperties(preview, {
+          videoWidth: { configurable: true, value: width },
+          videoHeight: { configurable: true, value: height },
+        });
+        preview.dispatchEvent(new Event('resize'));
+      };
+      resizeVideo(640, 480);
       this.onState?.('ready', null, null);
+      (window as any).resizeMovementVideo = resizeVideo;
+      (window as any).showWrist = () => {
+        const points = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0 }));
+        points[15] = { x: 0.78, y: 0.36, visibility: 1 };
+        this.onPose?.({ points, timestamp: performance.now(), aspect });
+      };
       (window as any).sendMovement = () => {
         const now = performance.now();
         for (let i = 0; i <= 7; i++) {
@@ -338,7 +354,7 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
           points[12] = { x: 0.4, y: 0.38, visibility: 1 };
           points[15] = { x: 0.64, y: 0.61 - i * 0.025, visibility: 1 };
           points[16] = { x: 0.36, y: 0.61 - i * 0.025, visibility: 1 };
-          this.onPose?.({ points, timestamp: now - (7 - i) * 65, aspect: 4 / 3 });
+          this.onPose?.({ points, timestamp: now - (7 - i) * 65, aspect });
         }
       };
       (window as any).sendFist = () => {
@@ -358,7 +374,7 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
             points: [],
             hands: [{ side: 'left', points }],
             timestamp,
-            aspect: 4 / 3,
+            aspect,
           });
         }
       };
@@ -372,6 +388,7 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
     const arc = CanvasRenderingContext2D.prototype.arc;
     CanvasRenderingContext2D.prototype.arc = function (x, y, radius, start, end, reverse) {
       if (radius === 3.3) this.canvas.dataset.fingerMarker = 'visible';
+      if (radius === 5.5) this.canvas.dataset.wrist = JSON.stringify({ x, y });
       arc.call(this, x, y, radius, start, end, reverse);
     };
   });
@@ -388,10 +405,8 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
     .filter({ has: page.locator('svg.lucide-arrow-up') })
     .and(page.locator('[data-movement="left-up"]'));
   const icon = (await leftIcon.boundingBox())!;
-  const videoWidth = Math.min(frame.width, (frame.height * 4) / 3);
-  const videoHeight = (videoWidth * 3) / 4;
-  const expectedX = frame.x + (frame.width - videoWidth) / 2 + (1 - 0.64) * videoWidth;
-  const expectedY = frame.y + (frame.height - videoHeight) / 2 + (0.61 - 7 * 0.025) * videoHeight;
+  const expectedX = frame.x + (1 - 0.64) * frame.width;
+  const expectedY = frame.y + (0.61 - 7 * 0.025) * frame.height;
   expect(Math.abs(icon.x + icon.width / 2 - expectedX)).toBeLessThan(2);
   expect(Math.abs(icon.y + icon.height / 2 - expectedY)).toBeLessThan(2);
   await leftIcon.evaluate((element) => {
@@ -435,6 +450,37 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
   const gestureDock = page.getByRole('region', { name: 'Gesti in diretta' });
   const dockDesktop = await gestureDock.boundingBox();
   expect(dockDesktop?.y).toBeGreaterThan(desktop!.y + desktop!.height);
+  const overlay = page.locator('.movement-overlay');
+  const video = page.getByLabel('Webcam dal vivo');
+  for (const [width, height] of [
+    [960, 540],
+    [480, 640],
+  ]) {
+    await page.evaluate(
+      ([width, height]) => {
+        const fixture = window as any;
+        fixture.resizeMovementVideo(width, height);
+        fixture.showWrist();
+      },
+      [width, height],
+    );
+    const cameraImage = (await video.boundingBox())!;
+    const skeleton = (await overlay.boundingBox())!;
+    expect(cameraImage.width / cameraImage.height).toBeCloseTo(width / height, 3);
+    expect(skeleton).toEqual(cameraImage);
+    expect(
+      Math.abs(cameraImage.x + cameraImage.width / 2 - desktop!.x - desktop!.width / 2),
+    ).toBeLessThan(1);
+    await expect
+      .poll(async () =>
+        overlay.evaluate((element) => {
+          const { width, height } = element.getBoundingClientRect();
+          const point = JSON.parse((element as HTMLCanvasElement).dataset.wrist ?? '{}');
+          return Math.hypot(point.x - (1 - 0.78) * width, point.y - 0.36 * height);
+        }),
+      )
+      .toBeLessThan(1);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = await cameraView.boundingBox();
   const results = await gestureDock.boundingBox();

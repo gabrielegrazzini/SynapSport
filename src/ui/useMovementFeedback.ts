@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Point } from '../core/types';
 import { ARMS, visible, type MovementId, type Side } from '../modules/gestures/movement';
 import type { CameraHand, PoseFrame } from '../modules/sensors/camera';
-import { cameraPointProjector } from './movementOverlay';
+import { projectCameraPoint } from './movementOverlay';
 
 const FOLLOW_THROUGH_MS = 165;
 const MAX_FOLLOW_THROUGH_MS = 380;
@@ -15,7 +15,6 @@ type Reading = {
   id: MovementId;
   side: Side;
   direction: Direction;
-  aspect: number;
   result: Result;
 };
 type Trajectory = Reading & { origin: Point };
@@ -33,8 +32,7 @@ function animateIcon(
   if (!glyph || !frame.width || !frame.height || !slot.width) return;
 
   const box = layer.getBoundingClientRect();
-  const project = cameraPointProjector(frame.width, frame.height, reading.aspect);
-  const projected = project(reading.origin);
+  const projected = projectCameraPoint(reading.origin, frame.width, frame.height);
   const from = { x: frame.left - box.left + projected.x, y: frame.top - box.top + projected.y };
   const to = { x: slot.left - box.left + slot.width / 2, y: slot.top - box.top + slot.height / 2 };
   const dx = to.x - from.x;
@@ -121,7 +119,7 @@ export function useMovementFeedback(canvas: RefObject<HTMLCanvasElement | null>)
   );
 
   const followWrists = useCallback(
-    ({ points, aspect }: PoseFrame) => {
+    ({ points }: PoseFrame) => {
       for (const entry of pending.current.values()) {
         const { reading } = entry;
         const arm = ARMS[reading.side];
@@ -133,7 +131,6 @@ export function useMovementFeedback(canvas: RefObject<HTMLCanvasElement | null>)
             : (wrist.x - reading.origin.x) * arm.outward;
         if (progress <= 0) continue;
         reading.origin = wrist;
-        reading.aspect = aspect;
         const remaining = entry.deadline - performance.now();
         if (progress >= WRIST_STEP && remaining > 0)
           scheduleLaunch(entry, Math.min(FOLLOW_THROUGH_MS, remaining));
@@ -155,7 +152,6 @@ export function useMovementFeedback(canvas: RefObject<HTMLCanvasElement | null>)
         id,
         side,
         direction,
-        aspect: frame.aspect,
         result: { combined, at: frame.timestamp },
       };
       const wrist = frame.points[ARMS[side].wrist];

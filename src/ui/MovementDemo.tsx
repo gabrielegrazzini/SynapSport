@@ -81,13 +81,8 @@ export const MovementDemo = memo(function MovementDemo({
 }: BandProps & { onExit: () => void; initialSide: Side; reducedMotion: boolean }) {
   const [camera] = useState(() => new CameraInput({ manualFallback: false, trackHands: true }));
   const [detector] = useState(() => new MovementDetector());
-  const [capture, setCapture] = useState<{
-    state: CameraState;
-    stream: MediaStream | null;
-    message: string | null;
-  }>({
+  const [capture, setCapture] = useState<{ state: CameraState; message: string | null }>({
     state: 'off',
-    stream: null,
     message: null,
   });
   const [tracking, setTracking] = useState(0);
@@ -97,6 +92,8 @@ export const MovementDemo = memo(function MovementDemo({
   const [fullscreenMessage, setFullscreenMessage] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const {
@@ -155,8 +152,8 @@ export const MovementDemo = memo(function MovementDemo({
       trails.current = { left: [], right: [] };
       setTracking(0);
     };
-    camera.onState = (state, stream, message) => {
-      setCapture({ state, stream, message });
+    camera.onState = (state, _stream, message) => {
+      setCapture({ state, message });
       if (state !== 'ready') {
         setHandsError('');
         clearTracking();
@@ -168,6 +165,10 @@ export const MovementDemo = memo(function MovementDemo({
       if (!frame || document.hidden) {
         if (pose.current) clearTracking();
         return;
+      }
+      if (pose.current && pose.current.aspect !== frame.aspect) {
+        clearTracking();
+        stopFeedback(true);
       }
       pose.current = frame;
       followWrists(frame);
@@ -220,13 +221,35 @@ export const MovementDemo = memo(function MovementDemo({
   }, [camera, detector, followWrists, showGesture, stopFeedback]);
 
   useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    element.srcObject = capture.stream;
-    return () => {
-      element.srcObject = null;
+    const player = video.current;
+    const container = viewport.current;
+    const image = feed.current;
+    if (!player || !container || !image) return;
+
+    let width = container.clientWidth;
+    let height = container.clientHeight;
+    // Un solo riquadro per i pixel della webcam e le coordinate normalizzate dello scheletro.
+    const fitImage = () => {
+      if (!player.videoWidth || !player.videoHeight) return;
+      const aspect = player.videoWidth / player.videoHeight;
+      const fittedWidth = Math.min(width, height * aspect);
+      image.style.width = `${fittedWidth}px`;
+      image.style.height = `${fittedWidth / aspect}px`;
     };
-  }, [capture.stream]);
+    const observer = new ResizeObserver(([entry]) => {
+      ({ width, height } = entry.contentRect);
+      fitImage();
+    });
+    observer.observe(container);
+    player.addEventListener('loadedmetadata', fitImage);
+    player.addEventListener('resize', fitImage);
+    fitImage();
+    return () => {
+      observer.disconnect();
+      player.removeEventListener('loadedmetadata', fitImage);
+      player.removeEventListener('resize', fitImage);
+    };
+  }, []);
 
   useEffect(() => {
     if (capture.state !== 'ready' || !canvas.current) return;
@@ -249,7 +272,10 @@ export const MovementDemo = memo(function MovementDemo({
                     : sample.strength * (1 - Math.max(0, age) / 500),
               }
             : null;
-        drawMovementOverlay(target, pose.current, trails.current, marker, now);
+        const reading = pose.current;
+        const aspect = video.current && video.current.videoWidth / video.current.videoHeight;
+        const frameToDraw = reading?.aspect === aspect ? reading : null;
+        drawMovementOverlay(target, frameToDraw, trails.current, marker, now);
         lastDraw = now;
       }
       frame = requestAnimationFrame(render);
@@ -324,22 +350,19 @@ export const MovementDemo = memo(function MovementDemo({
         </div>
         <div className="movement-workspace">
           <section className="movement-stage" aria-label="Webcam e SynapBand">
-            <div className="movement-viewport">
-              <video
-                className="movement-video"
-                ref={video}
-                autoPlay
-                muted
-                playsInline
-                aria-label="Webcam dal vivo"
-                hidden={!ready}
-              />
-              <canvas
-                className="movement-overlay"
-                ref={canvas}
-                aria-hidden="true"
-                hidden={!ready}
-              />
+            <div className="movement-viewport" ref={viewport}>
+              <div className="movement-camera-feed" ref={feed} data-ready={ready}>
+                <video
+                  className="movement-video"
+                  ref={video}
+                  autoPlay
+                  muted
+                  playsInline
+                  aria-label="Webcam dal vivo"
+                  aria-hidden={!ready}
+                />
+                <canvas className="movement-overlay" ref={canvas} aria-hidden="true" />
+              </div>
               <div className="movement-viewport-head">
                 <span
                   className="movement-camera-status"
@@ -380,7 +403,7 @@ export const MovementDemo = memo(function MovementDemo({
                     <button
                       className="movement-camera-start"
                       type="button"
-                      onClick={() => void camera.start()}
+                      onClick={() => void camera.start(video.current ?? undefined)}
                     >
                       <Camera size={21} aria-hidden="true" />
                       {capture.state === 'error' ? 'Riprova con la webcam' : 'Attiva webcam'}

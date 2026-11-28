@@ -29,16 +29,9 @@ const HAND_CONNECTIONS = [
 ];
 const inside = (p: Point) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 
-// Le coordinate seguono il video specchiato, comprese le fasce di object-fit: contain.
-export function cameraPointProjector(width: number, height: number, aspect: number) {
-  const videoWidth = Math.min(width, height * aspect);
-  const videoHeight = videoWidth / aspect;
-  const left = (width - videoWidth) / 2;
-  const top = (height - videoHeight) / 2;
-  return (point: Point) => ({
-    x: left + (1 - point.x) * videoWidth,
-    y: top + point.y * videoHeight,
-  });
+// Tela e video condividono lo stesso riquadro. La webcam è specchiata in orizzontale.
+export function projectCameraPoint(point: Point, width: number, height: number) {
+  return { x: (1 - point.x) * width, y: point.y * height };
 }
 
 export function drawMovementOverlay(
@@ -48,8 +41,7 @@ export function drawMovementOverlay(
   band: { side: Side; activity: number; wrist?: Point } | null,
   now: number,
 ) {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
+  const { width, height } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
   if (!ctx || !width || !height) return;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -59,11 +51,11 @@ export function drawMovementOverlay(
     canvas.width = pixelsWide;
     canvas.height = pixelsHigh;
   }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.setTransform(pixelsWide / width, 0, 0, pixelsHigh / height, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!frame || now - frame.timestamp > 350) return;
 
-  const project = cameraPointProjector(width, height, frame.aspect);
+  const project = (point: Point) => projectCameraPoint(point, width, height);
   const { points } = frame;
   const isPoseFinger = (index: number) =>
     Boolean(frame.hands?.length && index >= 17 && index <= 22);

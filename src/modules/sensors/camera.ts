@@ -130,7 +130,7 @@ export class CameraInput implements MotionInput {
     return this.handsError ?? (this.handsLoading ? 'Avvio del riconoscimento mani…' : null);
   }
 
-  async start() {
+  async start(preview?: HTMLVideoElement) {
     this.stop();
     const generation = ++this.generation;
     this.onState?.('loading', null, null);
@@ -174,7 +174,7 @@ export class CameraInput implements MotionInput {
         return;
       }
       this.landmarker = model;
-      const video = document.createElement('video');
+      const video = preview ?? document.createElement('video');
       video.muted = true;
       video.playsInline = true;
       video.srcObject = stream;
