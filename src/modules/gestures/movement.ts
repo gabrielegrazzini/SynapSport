@@ -1,5 +1,6 @@
 import type { Point } from '../../core/types';
-import type { BodyPoint, PoseFrame } from '../sensors/camera';
+import type { BodyPoint, CameraHand, PoseFrame } from '../sensors/camera';
+import { handShape, type HandShape } from './bow';
 
 export const ARMS = {
   left: { shoulder: 11, elbow: 13, wrist: 15, outward: 1 },
@@ -8,7 +9,7 @@ export const ARMS = {
 export const SIDES = ['left', 'right'] as const;
 export type Side = (typeof SIDES)[number];
 type Direction = 'up' | 'out';
-export type MovementId = `${Side}-${Direction}`;
+export type MovementId = `${Side}-${Direction | 'close'}`;
 
 const WINDOW_MS = 2600;
 const MAX_GAP_MS = 300;
@@ -34,18 +35,50 @@ type ArmHistory = {
   stillSince?: number;
 };
 
+type HandHistory = { at: number; since: number; candidate: HandShape; stable?: HandShape };
+
+function matchHands(frame: PoseFrame) {
+  const matched: Partial<Record<Side, CameraHand>> = {};
+  const hands = (frame.hands ?? []).filter((hand) => hand.points.length === 21);
+  const used = new Set<CameraHand>();
+  const pairs = hands.flatMap((hand) =>
+    SIDES.flatMap((side) => {
+      const wrist = frame.points[ARMS[side].wrist];
+      if (!visible(wrist)) return [];
+      const anchor = hand.points[0];
+      const distance = Math.hypot((wrist.x - anchor.x) * frame.aspect, wrist.y - anchor.y);
+      return distance <= 0.15 ? [{ hand, side, distance }] : [];
+    }),
+  );
+  // Prima i polsi della posa, poi il lato proposto dal modello per le mani in primo piano.
+  for (const { hand, side } of pairs.sort((a, b) => a.distance - b.distance)) {
+    if (matched[side] || used.has(hand)) continue;
+    matched[side] = hand;
+    used.add(hand);
+  }
+  for (const hand of hands) {
+    if (hand.side && !matched[hand.side] && !used.has(hand)) matched[hand.side] = hand;
+  }
+  return matched;
+}
+
 export class MovementDetector {
   private history: Partial<Record<Side, ArmHistory>> = {};
+  private handHistory: Partial<Record<Side, HandHistory>> = {};
   private scale?: number;
 
   reset() {
     this.history = {};
+    this.handHistory = {};
     this.scale = undefined;
   }
 
-  observe({ points, timestamp, aspect }: PoseFrame) {
+  observe(frame: PoseFrame) {
+    const { points, timestamp, aspect } = frame;
     const detected: MovementId[] = [];
     const tracked: Side[] = [];
+    const hands = matchHands(frame);
+    const hasHands = Boolean(frame.hands?.length);
     const left = points[ARMS.left.shoulder];
     const right = points[ARMS.right.shoulder];
     if (visible(left) && visible(right)) {
@@ -55,14 +88,16 @@ export class MovementDetector {
     }
 
     for (const side of SIDES) {
+      const hand = hands[side];
+      if (hand && this.observeHand(side, hand, timestamp, aspect)) detected.push(`${side}-close`);
       const arm = ARMS[side];
       const shoulder = points[arm.shoulder];
       const wrist = points[arm.wrist];
+      if (hand || (visible(shoulder) && visible(wrist))) tracked.push(side);
       if (!visible(shoulder) || !visible(wrist)) {
         delete this.history[side];
         continue;
       }
-      tracked.push(side);
       const elbow = points[arm.elbow];
       const armScale = visible(elbow)
         ? Math.hypot((shoulder.x - elbow.x) * aspect, shoulder.y - elbow.y) * 1.4
@@ -123,6 +158,29 @@ export class MovementDetector {
       }
       history.samples.push(current);
     }
-    return { detected, tracked };
+    return { detected, tracked, hands, hasHands };
+  }
+
+  private observeHand(side: Side, hand: CameraHand, at: number, aspect: number) {
+    const points =
+      hand.worldPoints?.length === 21
+        ? hand.worldPoints
+        : hand.points.map(({ x, y }) => ({ x: x * aspect, y }));
+    const candidate = handShape(points, { useDepth: true, maxExtendedForClosed: 0 });
+    const previous = this.handHistory[side];
+    if (!previous || at - previous.at > MAX_GAP_MS || at <= previous.at) {
+      this.handHistory[side] = { at, since: at, candidate };
+      return false;
+    }
+    previous.at = at;
+    if (candidate !== previous.candidate) {
+      previous.candidate = candidate;
+      previous.since = at;
+      return false;
+    }
+    if (candidate === 'uncertain' || at - previous.since < 55 || candidate === previous.stable)
+      return false;
+    previous.stable = candidate;
+    return candidate === 'closed';
   }
 }

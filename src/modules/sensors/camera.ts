@@ -1,12 +1,22 @@
 import type { PoseLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
 import { bowFrame, type BowFrame } from '../gestures/bow';
-import { clamp } from '../../core/types';
+import { clamp, type Point } from '../../core/types';
 import type { MotionInput, MotionSample } from './contracts';
 
 export type CameraState = 'off' | 'loading' | 'ready' | 'error';
 /** Punto del corpo trovato da MediaPipe: coordinate normalizzate dell'immagine e visibilità. */
 export type BodyPoint = { x: number; y: number; visibility: number };
-export type PoseFrame = { points: BodyPoint[]; timestamp: number; aspect: number };
+export type CameraHand = {
+  points: Point[];
+  worldPoints?: (Point & { z: number })[];
+  side?: 'left' | 'right';
+};
+export type PoseFrame = {
+  points: BodyPoint[];
+  timestamp: number;
+  aspect: number;
+  hands?: CameraHand[];
+};
 
 export const POSE_CONNECTIONS: [number, number][] = [
   [0, 1],
@@ -64,13 +74,24 @@ export class CameraInput implements MotionInput {
   arm: 'left' | 'right' = 'right';
   onState?: (state: CameraState, stream: MediaStream | null, message: string | null) => void;
   onPose?: (frame: PoseFrame | null) => void;
+  onHandsError?: (message: string) => void;
 
-  constructor(private readonly manualFallback = true) {}
+  constructor(private readonly options: { manualFallback?: boolean; trackHands?: boolean } = {}) {}
+
+  private get manualFallback() {
+    return this.options.manualFallback !== false;
+  }
 
   enableBow(enabled: boolean) {
     this.bowEnabled = enabled;
     if (!enabled) this.bow = null;
-    if (enabled && this.stream && !this.hands && !this.handsLoading && !this.handsError)
+    if (
+      (enabled || this.options.trackHands) &&
+      this.stream &&
+      !this.hands &&
+      !this.handsLoading &&
+      !this.handsError
+    )
       void this.loadHands();
   }
   private async loadHands() {
@@ -92,8 +113,12 @@ export class CameraInput implements MotionInput {
       }
       this.hands = model;
     } catch (error) {
-      if (generation === this.generation)
+      if (generation === this.generation) {
         this.handsError = `Riconoscimento mani non disponibile. Usa il pulsante o la mira stabile. ${error instanceof Error ? error.message : ''}`;
+        this.onHandsError?.(
+          'Tracciamento delle dita non disponibile. Riattiva la webcam per riprovare.',
+        );
+      }
     } finally {
       if (generation === this.generation) this.handsLoading = false;
     }
@@ -113,7 +138,11 @@ export class CameraInput implements MotionInput {
       if (!navigator.mediaDevices?.getUserMedia)
         throw new Error('La webcam richiede un browser compatibile e HTTPS o localhost.');
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        video: {
+          width: { ideal: this.options.trackHands ? 960 : 640 },
+          height: { ideal: this.options.trackHands ? 540 : 480 },
+          facingMode: 'user',
+        },
         audio: false,
       });
       if (generation !== this.generation) {
@@ -186,22 +215,43 @@ export class CameraInput implements MotionInput {
       const now = performance.now();
       const result = this.landmarker.detectForVideo(video, now);
       const points = result.landmarks[0];
+      const aspect = video.videoWidth / video.videoHeight || 1;
+      let hands: CameraHand[] | undefined;
       this.bow = null;
-      if (this.bowEnabled && this.hands) {
+      if ((this.bowEnabled || this.options.trackHands) && this.hands) {
         try {
           const result = this.hands.detectForVideo(video, now);
-          this.bow = points ? bowFrame(points, result.landmarks, this.arm, now) : null;
+          if (this.bowEnabled && points)
+            this.bow = bowFrame(points, result.landmarks, this.arm, now);
+          if (this.options.trackHands) {
+            hands = result.landmarks.map((points, index) => {
+              const category = result.handedness[index]?.[0];
+              // Il video del modello è originale, lo specchio si applica soltanto all’anteprima.
+              const side =
+                category && category.score >= 0.7
+                  ? category.categoryName === 'Left'
+                    ? 'left'
+                    : category.categoryName === 'Right'
+                      ? 'right'
+                      : undefined
+                  : undefined;
+              return { points, worldPoints: result.worldLandmarks[index], side };
+            });
+          }
         } catch {
           this.handsError =
             'Tracciamento delle mani interrotto. Usa il pulsante o la mira stabile.';
           this.hands.close();
           this.hands = null;
+          this.onHandsError?.(
+            'Tracciamento delle dita interrotto. Riattiva la webcam per riprovare.',
+          );
         }
       }
       if (!points) {
         this.sample = null;
         this.landmarks = null;
-        this.onPose?.(null);
+        this.onPose?.(hands?.length ? { points: [], timestamp: now, aspect, hands } : null);
         return;
       }
       this.landmarks = points.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility ?? 0 }));
@@ -230,7 +280,8 @@ export class CameraInput implements MotionInput {
       this.onPose?.({
         points: this.landmarks,
         timestamp: now,
-        aspect: video.videoWidth / video.videoHeight || 1,
+        aspect,
+        hands,
       });
     } catch {
       this.stop();

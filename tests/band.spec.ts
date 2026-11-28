@@ -296,8 +296,8 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
   await expect(page.getByText('Dati Bluetooth in diretta')).toBeVisible();
   const cameraView = page.locator('.movement-viewport');
   const desktop = await cameraView.boundingBox();
-  expect(desktop?.width).toBeGreaterThan(650);
-  expect(desktop?.height).toBeGreaterThan(400);
+  expect(desktop?.width).toBeGreaterThan(1000);
+  expect(desktop?.height).toBeGreaterThan(340);
   await page.getByLabel('Polso con SynapBand').selectOption('left');
 
   await page.evaluate(async () => {
@@ -319,6 +319,27 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
           this.onPose?.({ points, timestamp: now - (7 - i) * 65, aspect: 4 / 3 });
         }
       };
+      (window as any).sendFist = () => {
+        const x = 0.64;
+        const y = 0.61;
+        const points = Array.from({ length: 21 }, () => ({ x, y }));
+        for (const base of [5, 9, 13, 17]) {
+          const fingerX = x + (base - 11) * 0.002;
+          points[base] = { x: fingerX, y: y - 0.04 };
+          points[base + 1] = { x: fingerX, y: y - 0.08 };
+          points[base + 2] = { x: fingerX, y: y - 0.1 };
+          points[base + 3] = { x: fingerX, y: y - 0.02 };
+        }
+        const now = performance.now();
+        for (const timestamp of [now - 65, now]) {
+          this.onPose?.({
+            points: [],
+            hands: [{ side: 'left', points }],
+            timestamp,
+            aspect: 4 / 3,
+          });
+        }
+      };
     };
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
@@ -326,29 +347,48 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
       if (maxWidth === undefined) fillText.call(this, text, x, y);
       else fillText.call(this, text, x, y, maxWidth);
     };
+    const arc = CanvasRenderingContext2D.prototype.arc;
+    CanvasRenderingContext2D.prototype.arc = function (x, y, radius, start, end, reverse) {
+      if (radius === 3.3) this.canvas.dataset.fingerMarker = 'visible';
+      arc.call(this, x, y, radius, start, end, reverse);
+    };
   });
 
   await page.getByRole('button', { name: 'Attiva webcam' }).click();
   const lift = page.getByRole('region', { name: 'Solleva la mano' });
   await page.evaluate(() => (window as any).sendMovement());
-  await expect(lift.getByText('Rilevato · Webcam + SynapBand', { exact: true })).toBeVisible();
-  await expect(lift.getByText('Rilevato · Webcam', { exact: true })).toBeVisible();
+  await expect(lift.getByRole('listitem').filter({ hasText: 'Sinistra' })).toHaveAttribute(
+    'data-detected',
+    'true',
+  );
+  await expect(lift.getByText('Rilevato da webcam e SynapBand', { exact: true })).toBeAttached();
+  await expect(lift.getByText('Rilevato dalla webcam', { exact: true })).toBeAttached();
   await expect(page.locator('.movement-overlay')).toHaveAttribute('data-band-marker', 'SynapBand');
 
-  await page
-    .getByRole('button', { name: 'Non riesco · Sposta la mano verso l’esterno · Mano destra' })
-    .click();
-  await expect(page.getByText('Non riesco · indicato da te')).toBeVisible();
-  await page.getByRole('button', { name: 'Nuova prova' }).click();
-  await expect(page.getByText('0 su 4 rilevati')).toBeVisible();
-  await expect(page.getByText('Da provare', { exact: true })).toHaveCount(4);
+  await page.evaluate(() => (window as any).sendFist());
+  const fist = page.getByRole('region', { name: 'Chiudi la mano' });
+  await expect(fist.getByRole('listitem').filter({ hasText: 'Sinistra' })).toHaveAttribute(
+    'data-detected',
+    'true',
+  );
+  await expect(fist.getByRole('listitem').filter({ hasText: 'Destra' })).toHaveAttribute(
+    'data-detected',
+    'false',
+  );
+  await expect(page.locator('.movement-overlay')).toHaveAttribute('data-finger-marker', 'visible');
+  await page.getByRole('button', { name: 'Azzera' }).click();
+  await expect(page.locator('.movement-gesture-icon[data-detected="false"]')).toHaveCount(6);
+  const gestureDock = page.getByRole('region', { name: 'Gesti in diretta' });
+  const dockDesktop = await gestureDock.boundingBox();
+  expect(dockDesktop?.y).toBeGreaterThan(desktop!.y + desktop!.height);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = await cameraView.boundingBox();
-  const results = await page
-    .getByRole('complementary', { name: 'Gesti della prova' })
-    .boundingBox();
+  const results = await gestureDock.boundingBox();
   expect(mobile?.width).toBeLessThanOrEqual(390);
   expect(results?.y).toBeGreaterThan(mobile!.y + mobile!.height);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(pageWidth).toBeLessThanOrEqual(320);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Avvia una partita' })).toBeVisible();
 });

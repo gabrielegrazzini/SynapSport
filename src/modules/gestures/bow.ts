@@ -9,10 +9,18 @@ export type BowFrame = {
   hand: HandShape;
 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+type FingerPoint = Point & { z?: number };
 
 // Finger extension is relative to palm/finger lengths, not the size of the image.
-export function handShape(points: Point[]): HandShape {
-  if (points.length !== 21 || points.some((p) => !Number.isFinite(p.x + p.y))) return 'uncertain';
+export function handShape(
+  points: FingerPoint[],
+  { useDepth = false, maxExtendedForClosed = 1 } = {},
+): HandShape {
+  const depth = (point: FingerPoint) => (useDepth ? (point.z ?? 0) : 0);
+  const fingerDistance = (a: FingerPoint, b: FingerPoint) =>
+    Math.hypot(a.x - b.x, a.y - b.y, depth(a) - depth(b));
+  if (points.length !== 21 || points.some((p) => !Number.isFinite(p.x + p.y + depth(p))))
+    return 'uncertain';
   let extended = 0;
   for (const base of [5, 9, 13, 17]) {
     const a = points[base],
@@ -20,12 +28,17 @@ export function handShape(points: Point[]): HandShape {
       tip = points[base + 3];
     const ux = a.x - b.x,
       uy = a.y - b.y,
+      uz = depth(a) - depth(b),
       vx = tip.x - b.x,
-      vy = tip.y - b.y;
-    const cosine = (ux * vx + uy * vy) / Math.max(1e-8, Math.hypot(ux, uy) * Math.hypot(vx, vy));
-    if (cosine < -0.75 && distance(tip, points[0]) > distance(b, points[0]) * 1.15) extended++;
+      vy = tip.y - b.y,
+      vz = depth(tip) - depth(b);
+    const cosine =
+      (ux * vx + uy * vy + uz * vz) /
+      Math.max(1e-8, Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz));
+    if (cosine < -0.75 && fingerDistance(tip, points[0]) > fingerDistance(b, points[0]) * 1.15)
+      extended++;
   }
-  return extended >= 3 ? 'open' : extended <= 1 ? 'closed' : 'uncertain';
+  return extended >= 3 ? 'open' : extended <= maxExtendedForClosed ? 'closed' : 'uncertain';
 }
 
 /** Select distinct hands by their proximity to the pose wrists, avoiding handedness mirroring. */

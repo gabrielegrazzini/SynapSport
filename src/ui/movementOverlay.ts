@@ -4,12 +4,36 @@ import { POSE_CONNECTIONS, type PoseFrame } from '../modules/sensors/camera';
 
 export const TRAIL_MS = 520;
 export type WristTrails = Record<Side, (Point & { timestamp: number })[]>;
+const HAND_CONNECTIONS = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 4],
+  [0, 5],
+  [5, 6],
+  [6, 7],
+  [7, 8],
+  [5, 9],
+  [9, 10],
+  [10, 11],
+  [11, 12],
+  [9, 13],
+  [13, 14],
+  [14, 15],
+  [15, 16],
+  [13, 17],
+  [0, 17],
+  [17, 18],
+  [18, 19],
+  [19, 20],
+];
+const inside = (p: Point) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 
 export function drawMovementOverlay(
   canvas: HTMLCanvasElement,
   frame: PoseFrame | null,
   trails: WristTrails,
-  band: { side: Side; activity: number } | null,
+  band: { side: Side; activity: number; wrist?: Point } | null,
   now: number,
 ) {
   const width = canvas.clientWidth;
@@ -37,6 +61,8 @@ export function drawMovementOverlay(
     y: top + p.y * videoHeight,
   });
   const { points } = frame;
+  const isPoseFinger = (index: number) =>
+    Boolean(frame.hands?.length && index >= 17 && index <= 22);
   const line = (a: Point, b: Point) => {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -50,6 +76,7 @@ export function drawMovementOverlay(
   ctx.lineCap = 'round';
 
   for (const [from, to] of POSE_CONNECTIONS) {
+    if (isPoseFinger(from) || isPoseFinger(to)) continue;
     const a = points[from];
     const b = points[to];
     if (!visible(a) || !visible(b)) continue;
@@ -74,7 +101,7 @@ export function drawMovementOverlay(
   }
 
   points.forEach((point, index) => {
-    if (!visible(point)) return;
+    if (!visible(point) || isPoseFinger(index)) return;
     const wrist = index === ARMS.left.wrist || index === ARMS.right.wrist;
     dot(project(point), wrist ? 5.5 : 2.75);
     ctx.fillStyle = wrist ? '#ffdb54' : '#b6e1ff';
@@ -84,8 +111,36 @@ export function drawMovementOverlay(
     ctx.stroke();
   });
 
-  const wrist = band && points[ARMS[band.side].wrist];
-  if (!band || !wrist || !visible(wrist)) return;
+  for (const hand of frame.hands ?? []) {
+    if (hand.points.length !== 21) continue;
+    for (const [from, to] of HAND_CONNECTIONS) {
+      const a = hand.points[from];
+      const b = hand.points[to];
+      if (!inside(a) || !inside(b)) continue;
+      ctx.strokeStyle = '#17203d';
+      ctx.lineWidth = 3.5;
+      line(project(a), project(b));
+      ctx.strokeStyle = '#ffdd68';
+      ctx.lineWidth = 1.7;
+      line(project(a), project(b));
+    }
+    hand.points.forEach((point, index) => {
+      if (!inside(point)) return;
+      const tip = index > 0 && index % 4 === 0;
+      dot(project(point), tip ? 3.3 : 2.4);
+      ctx.fillStyle = tip ? '#ff9c8f' : '#ffe594';
+      ctx.strokeStyle = '#17203d';
+      ctx.lineWidth = 1.15;
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+
+  if (!band) return;
+  const poseWrist = points[ARMS[band.side].wrist];
+  const wrist =
+    band.wrist && inside(band.wrist) ? band.wrist : visible(poseWrist) ? poseWrist : null;
+  if (!wrist) return;
   const point = project(wrist);
   const mint = '#91f3d6';
   ctx.strokeStyle = '#101b43';

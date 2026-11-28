@@ -13,9 +13,13 @@
   --movement-navy: #131d42;
   --movement-blue: #0b62be;
   --movement-green: #16543b;
-  --movement-gap: clamp(14px, 1.5vw, 26px);
+  --movement-gap: clamp(12px, 1.2vw, 22px);
   --movement-inline: clamp(18px, 2.8vw, 56px);
-  background: var(--page);
+  background:
+    radial-gradient(ellipse at 0 0, var(--pastel-blue), transparent 45%),
+    radial-gradient(ellipse at 100% 0, var(--pastel-yellow), transparent 34%),
+    radial-gradient(ellipse at 0 100%, var(--pastel-mint), transparent 46%),
+    radial-gradient(ellipse at 100% 100%, var(--pastel-rose), transparent 46%), #f7fbff;
   color: var(--ink);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -39,7 +43,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #fff;
+  background: linear-gradient(94deg, #fff 40%, #f1f8ff 74%, #fff8de);
   border-bottom: 1px solid var(--line);
 }
 
@@ -51,8 +55,7 @@
 
 .movement-control,
 .movement-video-control,
-.movement-camera-start,
-.movement-skip {
+.movement-camera-start {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -73,8 +76,7 @@
   white-space: nowrap;
 }
 
-.movement-control:hover:not(:disabled),
-.movement-skip:hover {
+.movement-control:hover:not(:disabled) {
   background: var(--pastel-blue);
   border-color: #a7c7e3;
 }
@@ -111,13 +113,13 @@
 
 .movement-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 29vw, 480px);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--movement-gap);
   min-height: 0;
 }
 
 .movement-stage,
-.movement-results {
+.movement-gestures {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -139,8 +141,11 @@
   place-items: center;
   color: #fff;
   background:
-    radial-gradient(circle at 50% 52%, rgb(51 126 233 / 32%), transparent 68%),
-    radial-gradient(circle, rgb(117 166 237 / 26%) 1px, transparent 1.5px) 0 0 / 24px 24px,
+    radial-gradient(circle, rgb(143 191 249 / 27%) 1px, transparent 1.5px) 0 0 / 24px 24px,
+    radial-gradient(circle at 18% 18%, rgb(39 134 245 / 55%), transparent 34%),
+    radial-gradient(circle at 94% 0%, rgb(255 202 8 / 31%), transparent 26%),
+    radial-gradient(circle at 100% 100%, rgb(250 97 119 / 42%), transparent 27%),
+    radial-gradient(circle at 0 100%, rgb(65 196 144 / 31%), transparent 28%),
     var(--movement-navy);
 }
 
@@ -156,7 +161,6 @@
 .movement-video {
   transform: scaleX(-1);
   object-fit: contain;
-  background: #0c142b;
 }
 
 .movement-overlay {
@@ -287,12 +291,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding: clamp(10px, 1.35vw, 20px);
+  padding: 8px clamp(10px, 1.4vw, 22px);
   min-width: 0;
 }
 
-.movement-band-icon,
-.movement-results-icon {
+.movement-band-icon {
   flex: none;
   display: grid;
   place-items: center;
@@ -361,166 +364,145 @@
   font-size: 1rem;
 }
 
-.movement-results {
+.movement-gestures {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.6fr) minmax(0, 4fr);
+  align-items: center;
+  gap: clamp(10px, 1.5vw, 24px);
+  padding: 10px clamp(10px, 1.5vw, 24px);
+  background: rgb(255 255 255 / 92%);
+}
+
+.movement-gestures-head {
   display: flex;
   flex-direction: column;
-  border-top: 4px solid var(--primary);
-  padding: clamp(13px, 1.4vw, 24px);
+  align-items: flex-start;
+  gap: 6px;
 }
 
-.movement-results-header {
+.movement-gestures h2 {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-
-.movement-results h2 {
-  font-size: clamp(1.55rem, 2vw, 2rem);
+  gap: 6px;
+  font-size: 1.1rem;
   font-weight: 900;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+  white-space: nowrap;
 }
 
-.movement-results-header p {
-  color: var(--muted);
-  font-size: 1rem;
-  font-weight: 800;
-  margin-top: 3px;
-}
-
-.movement-progress {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  margin: 15px 0;
-}
-
-.movement-progress span {
-  height: 5px;
-  border-radius: 6px;
-  background: #e5eef8;
-}
-
-.movement-progress span[data-filled='true'] {
-  background: var(--primary);
-}
-
-.movement-groups {
-  display: grid;
-  grid-template-rows: auto auto;
-  align-content: space-evenly;
-  flex: 1;
-  gap: 12px;
-}
-
-.movement-group h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.12rem;
-  font-weight: 900;
-  line-height: 1.2;
-}
-
-.movement-group h3 svg {
-  flex: none;
+.movement-gestures h2 svg {
   color: var(--movement-blue);
 }
 
-.movement-group ul {
+.movement-gesture-grid {
   display: grid;
-  gap: 6px;
-  list-style: none;
-  padding: 0;
-  margin: 7px 0 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 15px);
 }
 
-.movement-result {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-  min-height: 54px;
-  padding: 4px 8px 4px 12px;
-  border-radius: 10px;
-  border: 1px solid #e2ebf5;
-  background: #f7faff;
+.movement-gesture {
+  --gesture-soft: #eaf5ff;
+  --gesture-color: #13589b;
+  --gesture-border: #c3dff8;
+  --gesture-bright: #a5dbff;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--gesture-border);
+  border-radius: 12px;
+  background: var(--gesture-soft);
 }
 
-.movement-result strong,
-.movement-result div span {
-  display: block;
+.movement-gesture[data-gesture='out'] {
+  --gesture-soft: #fff0ef;
+  --gesture-color: #942e38;
+  --gesture-border: #f7d0ce;
+  --gesture-bright: #ffb9aa;
+}
+
+.movement-gesture[data-gesture='close'] {
+  --gesture-soft: #fff7dc;
+  --gesture-color: #795007;
+  --gesture-border: #efd889;
+  --gesture-bright: #ffdb65;
+}
+
+.movement-gesture h3 {
+  margin: 0 0 5px;
+  padding-inline: 2px;
+  font-size: 1rem;
+  font-weight: 900;
   line-height: 1.2;
 }
 
-.movement-result div span {
-  margin-top: 2px;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.movement-result[data-result='detected'] {
-  background: #eff9ed;
-  border-color: #cde8c9;
-}
-
-.movement-result[data-result='detected'] div span {
-  color: var(--movement-green);
-  animation: movement-highlight 650ms ease-out;
-}
-
-@keyframes movement-highlight {
-  from {
-    background: #c4ebba;
-  }
-  to {
-    background: transparent;
-  }
-}
-
-.movement-result[data-result='skipped'] {
-  background: var(--pastel-yellow);
-  border-color: #f2e2ad;
-}
-
-.movement-result[data-result='skipped'] div span {
-  color: #6c500e;
-}
-
-.movement-check {
+.movement-gesture ul {
   display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #d9eed5;
-  color: var(--movement-green);
-  margin-right: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  gap: 5px;
+  list-style: none;
 }
 
-.movement-skip {
-  padding-inline: 8px;
-  font-size: 1rem;
-  font-weight: 800;
-  color: #354e72;
-}
-
-.movement-results-footer {
+.movement-gesture-icon {
+  position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 9px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-  margin-top: 14px;
+  justify-content: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--gesture-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 66%);
+  color: var(--gesture-color);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
 }
 
-.movement-results-footer p {
-  flex: 1 1 185px;
-  color: var(--muted);
-  line-height: 1.25;
-  font-size: 1rem;
+.movement-gesture-icon[data-detected='true'] {
+  background: var(--gesture-bright);
+  border-color: var(--gesture-color);
+  box-shadow: inset 0 -2px 0 rgb(17 21 79 / 13%);
+}
+
+.movement-gesture-symbol {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border-radius: 8px;
+  background: var(--gesture-soft);
+}
+
+.movement-gesture-icon[data-detected='true'] .movement-gesture-symbol {
+  background: #fff;
+  animation: movement-gesture-flash 650ms ease-out;
+}
+
+.movement-gesture-source {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: -4px;
+  bottom: -4px;
+  width: 17px;
+  height: 17px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: var(--gesture-color);
+  color: #fff;
+}
+
+@keyframes movement-gesture-flash {
+  from {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 5px var(--gesture-bright);
+  }
+  to {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
 }
 
 .movement-visually-hidden {
@@ -536,21 +518,22 @@
   .movement-demo {
     height: 100dvh;
   }
-  .movement-results,
   .movement-stage {
     overflow: auto;
   }
 }
 
 @media (max-width: 840px) {
-  .movement-workspace {
+  .movement-stage {
+    grid-template-rows: clamp(315px, 54dvh, 580px) auto;
+  }
+  .movement-gestures {
     grid-template-columns: minmax(0, 1fr);
   }
-  .movement-stage {
-    grid-template-rows: clamp(340px, 58dvh, 580px) auto;
-  }
-  .movement-groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .movement-gestures-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 }
 
@@ -573,8 +556,16 @@
   .movement-main {
     padding-inline: 12px;
   }
-  .movement-groups {
-    grid-template-columns: minmax(0, 1fr);
+  .movement-gesture-icon {
+    flex-direction: column;
+    gap: 4px;
+    padding-inline: 1px;
+  }
+  .movement-gesture {
+    padding-inline: 4px;
+  }
+  .movement-gesture h3 {
+    min-height: 2.4em;
   }
   .movement-viewport-head {
     left: 9px;
@@ -596,6 +587,24 @@
 }
 
 @media (max-width: 400px) {
+  .movement-gesture-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .movement-gesture {
+    display: grid;
+    grid-template-columns: minmax(68px, 0.8fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+  }
+  .movement-gesture h3 {
+    margin: 0;
+    min-height: 0;
+  }
+  .movement-gesture-icon {
+    flex-direction: row;
+    font-size: 0.95rem;
+  }
   .movement-header-actions button[aria-pressed] svg {
     display: block;
   }
@@ -610,11 +619,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .movement-demo .movement-result div span {
+  .movement-demo .movement-gesture-symbol {
     animation: none;
   }
 }
 
-:root[data-reduced-motion='true'] .movement-demo .movement-result div span {
+:root[data-reduced-motion='true'] .movement-demo .movement-gesture-symbol {
   animation: none;
 }

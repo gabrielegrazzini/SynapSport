@@ -1,20 +1,23 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Bluetooth,
   Camera,
   CameraOff,
-  Check,
   ChevronDown,
+  createLucideIcon,
   House,
+  Link2,
   Maximize,
   Minimize,
-  MoveHorizontal,
-  MoveVertical,
   PersonStanding,
   RotateCcw,
   ScanLine,
   ShieldCheck,
+  Unplug,
 } from 'lucide-react';
 import {
   ARMS,
@@ -24,20 +27,35 @@ import {
   type MovementId,
   type Side,
 } from '../modules/gestures/movement';
-import { CameraInput, type CameraState, type PoseFrame } from '../modules/sensors/camera';
+import {
+  CameraInput,
+  type CameraHand,
+  type CameraState,
+  type PoseFrame,
+} from '../modules/sensors/camera';
 import type { Sensors } from '../modules/sensors/useSensors';
 import { drawMovementOverlay, TRAIL_MS, type WristTrails } from './movementOverlay';
 import { Logo } from './shared';
 
+const Fist = createLucideIcon('Fist', [
+  [
+    'path',
+    {
+      d: 'M8 20v-2l-3-2.5a2 2 0 0 1 0-3l1-1V9a2 2 0 0 1 4 0V8a2 2 0 0 1 4 0v.5a2 2 0 0 1 4 0V10a1.5 1.5 0 0 1 3 0v3a6 6 0 0 1-4 5v2z',
+      key: 'outline',
+    },
+  ],
+  ['path', { d: 'M6 11.5h5a2 2 0 0 1 0 4H9M10 9v2.5M14 8.5v3M18 10v2', key: 'fingers' }],
+]);
 const MOVEMENTS = [
-  { title: 'Solleva la mano', direction: 'up', icon: MoveVertical },
-  { title: 'Sposta la mano verso l’esterno', direction: 'out', icon: MoveHorizontal },
+  { title: 'Solleva la mano', direction: 'up', icons: { left: ArrowUp, right: ArrowUp } },
+  { title: 'Sposta di lato', direction: 'out', icons: { left: ArrowLeft, right: ArrowRight } },
+  { title: 'Chiudi la mano', direction: 'close', icons: { left: Fist, right: Fist } },
 ] as const;
-const HANDS = { left: 'Mano sinistra', right: 'Mano destra' };
+const HANDS = { left: 'Sinistra', right: 'Destra' };
 const IMU_TIMEOUT = 450;
 
-type Result = { kind: 'skipped' } | { kind: 'detected'; combined: boolean; at: number };
-type Results = Partial<Record<MovementId, Result>>;
+type Results = Partial<Record<MovementId, { combined: boolean; at: number }>>;
 type BandProps = Pick<
   Sensors,
   | 'band'
@@ -61,7 +79,7 @@ export const MovementDemo = memo(function MovementDemo({
   connectRealBand,
   switchToSimulatedBand,
 }: BandProps & { onExit: () => void; initialSide: Side; reducedMotion: boolean }) {
-  const [camera] = useState(() => new CameraInput(false));
+  const [camera] = useState(() => new CameraInput({ manualFallback: false, trackHands: true }));
   const [detector] = useState(() => new MovementDetector());
   const [capture, setCapture] = useState<{
     state: CameraState;
@@ -73,6 +91,7 @@ export const MovementDemo = memo(function MovementDemo({
     message: null,
   });
   const [tracking, setTracking] = useState(0);
+  const [handsError, setHandsError] = useState('');
   const [results, setResults] = useState<Results>({});
   const [side, setSide] = useState<Side>(initialSide);
   const [fullscreen, setFullscreen] = useState(false);
@@ -82,6 +101,7 @@ export const MovementDemo = memo(function MovementDemo({
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pose = useRef<PoseFrame | null>(null);
+  const hands = useRef<Partial<Record<Side, CameraHand>>>({});
   const trails = useRef<WristTrails>({ left: [], right: [] });
   const imu = useRef({ at: -Infinity, motionAt: -Infinity, strength: 0 });
   const bandLive = bandReal && bandConnected;
@@ -123,13 +143,18 @@ export const MovementDemo = memo(function MovementDemo({
     const clearTracking = () => {
       detector.reset();
       pose.current = null;
+      hands.current = {};
       trails.current = { left: [], right: [] };
       setTracking(0);
     };
     camera.onState = (state, stream, message) => {
       setCapture({ state, stream, message });
-      if (state !== 'ready') clearTracking();
+      if (state !== 'ready') {
+        setHandsError('');
+        clearTracking();
+      }
     };
+    camera.onHandsError = setHandsError;
     camera.onPose = (frame) => {
       if (!frame || document.hidden) {
         if (pose.current) clearTracking();
@@ -138,8 +163,13 @@ export const MovementDemo = memo(function MovementDemo({
       pose.current = frame;
       const settings = config.current;
       const { points, timestamp } = frame;
-      const { tracked, detected } = detector.observe(frame);
-      setTracking((tracked.includes('left') ? 1 : 0) | (tracked.includes('right') ? 2 : 0));
+      const { tracked, detected, hands: matched, hasHands } = detector.observe(frame);
+      hands.current = matched;
+      setTracking(
+        (tracked.includes('left') ? 1 : 0) |
+          (tracked.includes('right') ? 2 : 0) |
+          (hasHands ? 4 : 0),
+      );
       const reduce =
         settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       for (const hand of SIDES) {
@@ -160,12 +190,9 @@ export const MovementDemo = memo(function MovementDemo({
       setResults((previous) => {
         const next = { ...previous };
         for (const movement of detected) {
-          const old = next[movement];
-          if (old?.kind === 'skipped') continue;
           const combined =
-            (old?.kind === 'detected' && old.combined) ||
-            (signal && movement.startsWith(`${settings.side}-`));
-          next[movement] = { kind: 'detected', combined, at: timestamp };
+            signal && movement.startsWith(`${settings.side}-`) && !movement.endsWith('-close');
+          next[movement] = { combined, at: timestamp };
         }
         return next;
       });
@@ -178,6 +205,7 @@ export const MovementDemo = memo(function MovementDemo({
       document.removeEventListener('visibilitychange', onVisibility);
       camera.onState = undefined;
       camera.onPose = undefined;
+      camera.onHandsError = undefined;
       camera.stop();
     };
   }, [camera, detector]);
@@ -205,6 +233,7 @@ export const MovementDemo = memo(function MovementDemo({
           settings.bandLive && now - sample.at < IMU_TIMEOUT
             ? {
                 side: settings.side,
+                wrist: hands.current[settings.side]?.points[0],
                 activity:
                   settings.reducedMotion || age >= 500
                     ? 0
@@ -238,19 +267,8 @@ export const MovementDemo = memo(function MovementDemo({
     trails.current = { left: [], right: [] };
     setResults({});
   };
-  const markSkipped = (movement: MovementId) => {
-    setResults((previous) => {
-      if (previous[movement]?.kind === 'detected') return previous;
-      const next = { ...previous };
-      if (next[movement]?.kind === 'skipped') delete next[movement];
-      else next[movement] = { kind: 'skipped' };
-      return next;
-    });
-  };
-
   const ready = capture.state === 'ready';
   const loading = capture.state === 'loading';
-  const count = Object.values(results).filter((r) => r.kind === 'detected').length;
   const trackedBand = Boolean(tracking & (side === 'left' ? 1 : 2));
   const cameraLabel = ready
     ? tracking
@@ -292,7 +310,6 @@ export const MovementDemo = memo(function MovementDemo({
             <h1 ref={heading} tabIndex={-1}>
               Mappa dei movimenti
             </h1>
-            <p>Prova a sollevare una mano o a spostarla di lato, anche da seduto.</p>
           </div>
           {fullscreenMessage && <p role="status">{fullscreenMessage}</p>}
         </div>
@@ -362,12 +379,13 @@ export const MovementDemo = memo(function MovementDemo({
                   )}
                 </div>
               ) : (
-                <div className="movement-video-hint">
-                  {bandLive && !trackedBand
-                    ? 'Inquadra il polso con il SynapBand.'
-                    : tracking
-                      ? 'Muoviti fin dove ti è comodo.'
-                      : 'Tieni almeno una spalla e una mano visibili.'}
+                <div className="movement-video-hint" role={handsError ? 'alert' : undefined}>
+                  {handsError ||
+                    (bandLive && !trackedBand
+                      ? 'Inquadra il polso con il SynapBand.'
+                      : tracking
+                        ? 'Muoviti fin dove ti è comodo.'
+                        : 'Inquadra il braccio o avvicina la mano alla webcam.')}
                 </div>
               )}
               <span className="movement-privacy">
@@ -404,6 +422,7 @@ export const MovementDemo = memo(function MovementDemo({
                   type="button"
                   onClick={() => void switchToSimulatedBand()}
                 >
+                  <Unplug size={17} aria-hidden="true" />
                   Scollega
                 </button>
               ) : (
@@ -413,6 +432,7 @@ export const MovementDemo = memo(function MovementDemo({
                   disabled={bandConnecting}
                   onClick={() => void connectRealBand()}
                 >
+                  <Link2 size={17} aria-hidden="true" />
                   {bandReal ? 'Ricollega SynapBand' : 'Collega SynapBand'}
                 </button>
               )}
@@ -423,70 +443,55 @@ export const MovementDemo = memo(function MovementDemo({
               )}
             </div>
           </section>
-          <aside className="movement-results" aria-labelledby="movement-results-title">
-            <div className="movement-results-header">
-              <span className="movement-results-icon" aria-hidden="true">
-                <Activity size={24} />
-              </span>
-              <div>
-                <h2 id="movement-results-title">Gesti della prova</h2>
-                <p role="status">
-                  {count} su 4 {count === 1 ? 'rilevato' : 'rilevati'}
-                </p>
-              </div>
+          <section className="movement-gestures" aria-labelledby="movement-gestures-title">
+            <div className="movement-gestures-head">
+              <h2 id="movement-gestures-title">
+                <Activity size={19} aria-hidden="true" /> Gesti in diretta
+              </h2>
+              <button
+                className="movement-control"
+                type="button"
+                onClick={reset}
+                disabled={!Object.keys(results).length}
+              >
+                <RotateCcw size={16} aria-hidden="true" /> Azzera
+              </button>
             </div>
-            <div className="movement-progress" aria-hidden="true">
-              {[0, 1, 2, 3].map((step) => (
-                <span key={step} data-filled={step < count} />
-              ))}
-            </div>
-            <div className="movement-groups">
-              {MOVEMENTS.map(({ title, direction, icon: Icon }) => (
+            <div className="movement-gesture-grid">
+              {MOVEMENTS.map(({ title, direction, icons }) => (
                 <section
-                  className="movement-group"
+                  className="movement-gesture"
+                  data-gesture={direction}
                   key={direction}
                   aria-labelledby={`movement-${direction}`}
                 >
-                  <h3 id={`movement-${direction}`}>
-                    <Icon size={20} aria-hidden="true" />
-                    {title}
-                  </h3>
+                  <h3 id={`movement-${direction}`}>{title}</h3>
                   <ul>
                     {SIDES.map((hand) => {
                       const id: MovementId = `${hand}-${direction}`;
                       const result = results[id];
+                      const Icon = icons[hand];
                       return (
                         <li
-                          className="movement-result"
-                          data-result={result?.kind ?? 'pending'}
+                          className="movement-gesture-icon"
                           key={hand}
+                          data-detected={Boolean(result)}
                         >
-                          <div>
-                            <strong>{HANDS[hand]}</strong>
-                            <span key={result?.kind === 'detected' ? result.at : result?.kind}>
-                              {result?.kind === 'detected'
-                                ? result.combined
-                                  ? 'Rilevato · Webcam + SynapBand'
-                                  : 'Rilevato · Webcam'
-                                : result?.kind === 'skipped'
-                                  ? 'Non riesco · indicato da te'
-                                  : 'Da provare'}
-                            </span>
-                          </div>
-                          {result?.kind === 'detected' ? (
-                            <span className="movement-check" aria-hidden="true">
-                              <Check size={19} strokeWidth={2.5} />
-                            </span>
-                          ) : (
-                            <button
-                              className="movement-skip"
-                              type="button"
-                              aria-label={`${result?.kind === 'skipped' ? 'Annulla' : 'Non riesco'} · ${title} · ${HANDS[hand]}`}
-                              onClick={() => markSkipped(id)}
-                            >
-                              {result?.kind === 'skipped' ? 'Annulla' : 'Non riesco'}
-                            </button>
-                          )}
+                          <span className="movement-gesture-symbol" key={result?.at}>
+                            <Icon size={23} strokeWidth={2.2} aria-hidden="true" />
+                            {result && (
+                              <span className="movement-gesture-source" aria-hidden="true">
+                                {result.combined ? <Bluetooth size={12} /> : <Camera size={12} />}
+                              </span>
+                            )}
+                          </span>
+                          <span>{HANDS[hand]}</span>
+                          <span className="movement-visually-hidden" aria-live="polite">
+                            {result &&
+                              (result.combined
+                                ? 'Rilevato da webcam e SynapBand'
+                                : 'Rilevato dalla webcam')}
+                          </span>
                         </li>
                       );
                     })}
@@ -494,20 +499,7 @@ export const MovementDemo = memo(function MovementDemo({
                 </section>
               ))}
             </div>
-            <div className="movement-results-footer">
-              <p>
-                Un gesto ancora da provare può semplicemente essere rimasto fuori dall’inquadratura.
-              </p>
-              <button
-                className="movement-control"
-                type="button"
-                onClick={reset}
-                disabled={!tracking && !Object.keys(results).length}
-              >
-                <RotateCcw size={16} aria-hidden="true" /> Nuova prova
-              </button>
-            </div>
-          </aside>
+          </section>
         </div>
       </main>
     </div>
