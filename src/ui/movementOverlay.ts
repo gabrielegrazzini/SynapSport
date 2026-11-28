@@ -29,6 +29,18 @@ const HAND_CONNECTIONS = [
 ];
 const inside = (p: Point) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
 
+// Le coordinate seguono il video specchiato, comprese le fasce di object-fit: contain.
+export function cameraPointProjector(width: number, height: number, aspect: number) {
+  const videoWidth = Math.min(width, height * aspect);
+  const videoHeight = videoWidth / aspect;
+  const left = (width - videoWidth) / 2;
+  const top = (height - videoHeight) / 2;
+  return (point: Point) => ({
+    x: left + (1 - point.x) * videoWidth,
+    y: top + point.y * videoHeight,
+  });
+}
+
 export function drawMovementOverlay(
   canvas: HTMLCanvasElement,
   frame: PoseFrame | null,
@@ -51,15 +63,7 @@ export function drawMovementOverlay(
   ctx.clearRect(0, 0, width, height);
   if (!frame || now - frame.timestamp > 350) return;
 
-  // Stesse proporzioni del video in modalità contain, con le coordinate specchiate.
-  const videoWidth = Math.min(width, height * frame.aspect);
-  const videoHeight = videoWidth / frame.aspect;
-  const left = (width - videoWidth) / 2;
-  const top = (height - videoHeight) / 2;
-  const project = (p: Point) => ({
-    x: left + (1 - p.x) * videoWidth,
-    y: top + p.y * videoHeight,
-  });
+  const project = cameraPointProjector(width, height, frame.aspect);
   const { points } = frame;
   const isPoseFinger = (index: number) =>
     Boolean(frame.hands?.length && index >= 17 && index <= 22);

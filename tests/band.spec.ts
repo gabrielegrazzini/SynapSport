@@ -295,6 +295,14 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(page.getByText('Dati Bluetooth in diretta')).toBeVisible();
   const cameraView = page.locator('.movement-viewport');
+  const corners = await cameraView.evaluate((element) => getComputedStyle(element).backgroundImage);
+  for (const color of [
+    'rgb(255, 202, 8)',
+    'rgb(64, 196, 56)',
+    'rgb(255, 98, 91)',
+    'rgb(0, 159, 243)',
+  ])
+    expect(corners).toContain(color);
   const desktop = await cameraView.boundingBox();
   expect(desktop?.width).toBeGreaterThan(1000);
   expect(desktop?.height).toBeGreaterThan(340);
@@ -306,6 +314,20 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
       .find((entry) => entry.name.includes('/src/modules/sensors/camera.ts'))!.name;
     const { CameraInput } = await import(path);
     (window as any).bandFixture.rotate(70);
+    const animate = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = function (keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (this.classList.contains('movement-flying-icon')) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      return animation;
+    };
+    (window as any).landGestureIcons = () => {
+      for (const icon of document.querySelectorAll('.movement-flying-icon')) {
+        for (const animation of icon.getAnimations()) animation.finish();
+      }
+    };
     CameraInput.prototype.start = async function () {
       this.onState?.('ready', null, null);
       (window as any).sendMovement = () => {
@@ -356,26 +378,58 @@ test('la mappa usa la webcam e il segnale BLE del polso scelto nella stessa prov
 
   await page.getByRole('button', { name: 'Attiva webcam' }).click();
   const lift = page.getByRole('region', { name: 'Solleva la mano' });
+  const leftLift = lift.getByRole('listitem').filter({ hasText: 'Sinistra' });
+  const flying = page.locator('.movement-flying-icon');
   await page.evaluate(() => (window as any).sendMovement());
-  await expect(lift.getByRole('listitem').filter({ hasText: 'Sinistra' })).toHaveAttribute(
-    'data-detected',
-    'true',
-  );
+  await expect(flying).toHaveCount(2);
+  await expect(leftLift).toHaveAttribute('data-detected', 'false');
+  const frame = (await page.locator('.movement-overlay').boundingBox())!;
+  const leftIcon = flying
+    .filter({ has: page.locator('svg.lucide-arrow-up') })
+    .and(page.locator('[data-movement="left-up"]'));
+  const icon = (await leftIcon.boundingBox())!;
+  const videoWidth = Math.min(frame.width, (frame.height * 4) / 3);
+  const videoHeight = (videoWidth * 3) / 4;
+  const expectedX = frame.x + (frame.width - videoWidth) / 2 + (1 - 0.64) * videoWidth;
+  const expectedY = frame.y + (frame.height - videoHeight) / 2 + (0.61 - 7 * 0.025) * videoHeight;
+  expect(Math.abs(icon.x + icon.width / 2 - expectedX)).toBeLessThan(2);
+  expect(Math.abs(icon.y + icon.height / 2 - expectedY)).toBeLessThan(2);
+  await leftIcon.evaluate((element) => {
+    const [animation] = element.getAnimations();
+    animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) - 1;
+  });
+  const landing = (await leftIcon.boundingBox())!;
+  const slot = (await leftLift.locator('.movement-gesture-symbol').boundingBox())!;
+  expect(Math.abs(landing.x + landing.width / 2 - slot.x - slot.width / 2)).toBeLessThan(3);
+  expect(Math.abs(landing.y + landing.height / 2 - slot.y - slot.height / 2)).toBeLessThan(3);
+  await page.evaluate(() => (window as any).landGestureIcons());
+  await expect(leftLift).toHaveAttribute('data-detected', 'true');
   await expect(lift.getByText('Rilevato da webcam e SynapBand', { exact: true })).toBeAttached();
   await expect(lift.getByText('Rilevato dalla webcam', { exact: true })).toBeAttached();
   await expect(page.locator('.movement-overlay')).toHaveAttribute('data-band-marker', 'SynapBand');
 
   await page.evaluate(() => (window as any).sendFist());
   const fist = page.getByRole('region', { name: 'Chiudi la mano' });
-  await expect(fist.getByRole('listitem').filter({ hasText: 'Sinistra' })).toHaveAttribute(
-    'data-detected',
-    'true',
-  );
+  const leftFist = fist.getByRole('listitem').filter({ hasText: 'Sinistra' });
+  await expect(flying.and(page.locator('[data-movement="left-close"]'))).toBeAttached();
+  await expect(leftFist).toHaveAttribute('data-detected', 'false');
+  await page.evaluate(() => (window as any).landGestureIcons());
+  await expect(leftFist).toHaveAttribute('data-detected', 'true');
   await expect(fist.getByRole('listitem').filter({ hasText: 'Destra' })).toHaveAttribute(
     'data-detected',
     'false',
   );
   await expect(page.locator('.movement-overlay')).toHaveAttribute('data-finger-marker', 'visible');
+  await page.getByRole('button', { name: 'Azzera' }).click();
+  await page.evaluate(() => (window as any).sendMovement());
+  await expect(flying).toHaveCount(2);
+  await page.getByRole('button', { name: 'Azzera' }).click();
+  await expect(flying).toHaveCount(0);
+  await expect(page.locator('.movement-gesture-icon[data-detected="false"]')).toHaveCount(6);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => (window as any).sendFist());
+  await expect(leftFist).toHaveAttribute('data-detected', 'true');
+  await expect(flying).toHaveCount(0);
   await page.getByRole('button', { name: 'Azzera' }).click();
   await expect(page.locator('.movement-gesture-icon[data-detected="false"]')).toHaveCount(6);
   const gestureDock = page.getByRole('region', { name: 'Gesti in diretta' });

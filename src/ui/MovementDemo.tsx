@@ -36,6 +36,7 @@ import {
 import type { Sensors } from '../modules/sensors/useSensors';
 import { drawMovementOverlay, TRAIL_MS, type WristTrails } from './movementOverlay';
 import { Logo } from './shared';
+import { useMovementFeedback } from './useMovementFeedback';
 
 const Fist = createLucideIcon('Fist', [
   [
@@ -55,7 +56,6 @@ const MOVEMENTS = [
 const HANDS = { left: 'Sinistra', right: 'Destra' };
 const IMU_TIMEOUT = 450;
 
-type Results = Partial<Record<MovementId, { combined: boolean; at: number }>>;
 type BandProps = Pick<
   Sensors,
   | 'band'
@@ -92,7 +92,6 @@ export const MovementDemo = memo(function MovementDemo({
   });
   const [tracking, setTracking] = useState(0);
   const [handsError, setHandsError] = useState('');
-  const [results, setResults] = useState<Results>({});
   const [side, setSide] = useState<Side>(initialSide);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenMessage, setFullscreenMessage] = useState('');
@@ -100,6 +99,15 @@ export const MovementDemo = memo(function MovementDemo({
   const heading = useRef<HTMLHeadingElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const {
+    results,
+    layer,
+    targets,
+    followWrists,
+    showGesture,
+    stop: stopFeedback,
+    reset: resetFeedback,
+  } = useMovementFeedback(canvas);
   const pose = useRef<PoseFrame | null>(null);
   const hands = useRef<Partial<Record<Side, CameraHand>>>({});
   const trails = useRef<WristTrails>({ left: [], right: [] });
@@ -152,6 +160,7 @@ export const MovementDemo = memo(function MovementDemo({
       if (state !== 'ready') {
         setHandsError('');
         clearTracking();
+        stopFeedback(true);
       }
     };
     camera.onHandsError = setHandsError;
@@ -161,6 +170,7 @@ export const MovementDemo = memo(function MovementDemo({
         return;
       }
       pose.current = frame;
+      followWrists(frame);
       const settings = config.current;
       const { points, timestamp } = frame;
       const { tracked, detected, hands: matched, hasHands } = detector.observe(frame);
@@ -187,18 +197,17 @@ export const MovementDemo = memo(function MovementDemo({
         settings.bandLive &&
         Math.abs(timestamp - imu.current.at) < IMU_TIMEOUT &&
         Math.abs(timestamp - imu.current.motionAt) < 600;
-      setResults((previous) => {
-        const next = { ...previous };
-        for (const movement of detected) {
-          const combined =
-            signal && movement.startsWith(`${settings.side}-`) && !movement.endsWith('-close');
-          next[movement] = { combined, at: timestamp };
-        }
-        return next;
-      });
+      for (const movement of detected) {
+        const combined =
+          signal && movement.startsWith(`${settings.side}-`) && !movement.endsWith('-close');
+        showGesture(movement, frame, matched, combined, reduce);
+      }
     };
     const onVisibility = () => {
-      if (document.hidden) clearTracking();
+      if (document.hidden) {
+        clearTracking();
+        stopFeedback(true);
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -208,7 +217,7 @@ export const MovementDemo = memo(function MovementDemo({
       camera.onHandsError = undefined;
       camera.stop();
     };
-  }, [camera, detector]);
+  }, [camera, detector, followWrists, showGesture, stopFeedback]);
 
   useEffect(() => {
     const element = video.current;
@@ -265,7 +274,7 @@ export const MovementDemo = memo(function MovementDemo({
   const reset = () => {
     detector.reset();
     trails.current = { left: [], right: [] };
-    setResults({});
+    resetFeedback();
   };
   const ready = capture.state === 'ready';
   const loading = capture.state === 'loading';
@@ -452,7 +461,7 @@ export const MovementDemo = memo(function MovementDemo({
                 className="movement-control"
                 type="button"
                 onClick={reset}
-                disabled={!Object.keys(results).length}
+                disabled={!tracking && !Object.keys(results).length}
               >
                 <RotateCcw size={16} aria-hidden="true" /> Azzera
               </button>
@@ -477,7 +486,14 @@ export const MovementDemo = memo(function MovementDemo({
                           key={hand}
                           data-detected={Boolean(result)}
                         >
-                          <span className="movement-gesture-symbol" key={result?.at}>
+                          <span
+                            className="movement-gesture-symbol"
+                            key={result?.at}
+                            ref={(element) => {
+                              if (element) targets.current[id] = element;
+                              else delete targets.current[id];
+                            }}
+                          >
                             <Icon size={23} strokeWidth={2.2} aria-hidden="true" />
                             {result && (
                               <span className="movement-gesture-source" aria-hidden="true">
@@ -502,6 +518,7 @@ export const MovementDemo = memo(function MovementDemo({
           </section>
         </div>
       </main>
+      <div className="movement-flight-layer" ref={layer} aria-hidden="true" />
     </div>
   );
 });

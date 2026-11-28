@@ -10,22 +10,45 @@
 }
 
 .movement-demo {
-  --movement-navy: #131d42;
   --movement-blue: #0b62be;
   --movement-green: #16543b;
   --movement-gap: clamp(12px, 1.2vw, 22px);
   --movement-inline: clamp(18px, 2.8vw, 56px);
-  background:
-    radial-gradient(ellipse at 0 0, var(--pastel-blue), transparent 45%),
-    radial-gradient(ellipse at 100% 0, var(--pastel-yellow), transparent 34%),
-    radial-gradient(ellipse at 0 100%, var(--pastel-mint), transparent 46%),
-    radial-gradient(ellipse at 100% 100%, var(--pastel-rose), transparent 46%), #f7fbff;
+  --movement-corner: clamp(58px, 8.5vw, 154px);
+  position: relative;
+  isolation: isolate;
   color: var(--ink);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 100dvh;
   width: 100%;
   font-size: 1.15rem;
+}
+
+.movement-demo,
+.movement-viewport {
+  background:
+    radial-gradient(
+      circle at top left,
+      var(--yellow) var(--movement-corner),
+      transparent calc(var(--movement-corner) + 1px)
+    ),
+    radial-gradient(
+      circle at top right,
+      var(--green) var(--movement-corner),
+      transparent calc(var(--movement-corner) + 1px)
+    ),
+    radial-gradient(
+      circle at bottom left,
+      var(--coral) var(--movement-corner),
+      transparent calc(var(--movement-corner) + 1px)
+    ),
+    radial-gradient(
+      circle at bottom right,
+      var(--sky) var(--movement-corner),
+      transparent calc(var(--movement-corner) + 1px)
+    ),
+    #fff;
 }
 
 .movement-demo:fullscreen {
@@ -43,8 +66,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: linear-gradient(94deg, #fff 40%, #f1f8ff 74%, #fff8de);
   border-bottom: 1px solid var(--line);
+}
+
+.movement-header .brand {
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .movement-header-actions {
@@ -131,22 +159,25 @@
   display: grid;
   grid-template-rows: minmax(290px, 1fr) auto;
   overflow: hidden;
+  padding: 5px;
+  border: 0;
+  background: conic-gradient(
+    var(--green) 0 25%,
+    var(--sky) 25% 50%,
+    var(--coral) 50% 75%,
+    var(--yellow) 75% 100%
+  );
 }
 
 .movement-viewport {
+  --movement-corner: clamp(65px, 10.5vw, 190px);
   position: relative;
   isolation: isolate;
   overflow: hidden;
   display: grid;
   place-items: center;
-  color: #fff;
-  background:
-    radial-gradient(circle, rgb(143 191 249 / 27%) 1px, transparent 1.5px) 0 0 / 24px 24px,
-    radial-gradient(circle at 18% 18%, rgb(39 134 245 / 55%), transparent 34%),
-    radial-gradient(circle at 94% 0%, rgb(255 202 8 / 31%), transparent 26%),
-    radial-gradient(circle at 100% 100%, rgb(250 97 119 / 42%), transparent 27%),
-    radial-gradient(circle at 0 100%, rgb(65 196 144 / 31%), transparent 28%),
-    var(--movement-navy);
+  border-radius: 15px 15px 0 0;
+  color: var(--navy);
 }
 
 .movement-video,
@@ -251,25 +282,26 @@
   height: 100px;
   display: grid;
   place-items: center;
-  color: #7baff7;
+  color: var(--movement-blue);
   border-radius: 22px;
-  background: rgb(20 41 92 / 72%);
+  background: var(--pastel-blue);
   margin-bottom: 8px;
 }
 
 .movement-camera-symbol svg + svg {
   position: absolute;
-  color: #ffda50;
+  color: var(--navy);
 }
 
 .movement-camera-placeholder h2 {
+  color: var(--navy);
   font-weight: 900;
   font-size: clamp(1.55rem, 2.6vw, 2.45rem);
   letter-spacing: -0.035em;
 }
 
 .movement-camera-placeholder p {
-  color: #d8e9ff;
+  color: var(--muted);
   max-width: 39ch;
 }
 
@@ -293,6 +325,9 @@
   gap: 10px;
   padding: 8px clamp(10px, 1.4vw, 22px);
   min-width: 0;
+  border-radius: 0 0 15px 15px;
+  border-top: 1px solid var(--line);
+  background: #fff;
 }
 
 .movement-band-icon {
@@ -399,29 +434,35 @@
   gap: clamp(6px, 1vw, 15px);
 }
 
-.movement-gesture {
+:is(.movement-gesture, .movement-flying-icon) {
   --gesture-soft: #eaf5ff;
   --gesture-color: #13589b;
   --gesture-border: #c3dff8;
   --gesture-bright: #a5dbff;
+  --gesture-accent: var(--sky);
+}
+
+.movement-gesture {
   padding: 7px 8px 8px;
   border: 1px solid var(--gesture-border);
   border-radius: 12px;
   background: var(--gesture-soft);
 }
 
-.movement-gesture[data-gesture='out'] {
+:is(.movement-gesture, .movement-flying-icon)[data-gesture='out'] {
   --gesture-soft: #fff0ef;
   --gesture-color: #942e38;
   --gesture-border: #f7d0ce;
   --gesture-bright: #ffb9aa;
+  --gesture-accent: var(--coral);
 }
 
-.movement-gesture[data-gesture='close'] {
+:is(.movement-gesture, .movement-flying-icon)[data-gesture='close'] {
   --gesture-soft: #fff7dc;
   --gesture-color: #795007;
   --gesture-border: #efd889;
   --gesture-bright: #ffdb65;
+  --gesture-accent: var(--yellow);
 }
 
 .movement-gesture h3 {
@@ -462,6 +503,7 @@
   background: var(--gesture-bright);
   border-color: var(--gesture-color);
   box-shadow: inset 0 -2px 0 rgb(17 21 79 / 13%);
+  animation: movement-slot-fill 340ms ease-out;
 }
 
 .movement-gesture-symbol {
@@ -477,7 +519,37 @@
 
 .movement-gesture-icon[data-detected='true'] .movement-gesture-symbol {
   background: #fff;
-  animation: movement-gesture-flash 650ms ease-out;
+  animation: movement-gesture-flash 370ms ease-out;
+}
+
+.movement-flight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.movement-flying-icon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--gesture-accent);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--gesture-color);
+  box-shadow:
+    0 3px 0 var(--gesture-color),
+    0 8px 18px rgb(17 21 79 / 22%);
+}
+
+.movement-flying-icon svg {
+  width: 26px;
+  height: 26px;
 }
 
 .movement-gesture-source {
@@ -502,6 +574,17 @@
   to {
     transform: scale(1);
     box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes movement-slot-fill {
+  from {
+    background-color: var(--gesture-soft);
+    box-shadow: inset 0 0 0 2px var(--gesture-accent);
+  }
+  to {
+    background-color: var(--gesture-bright);
+    box-shadow: inset 0 -2px 0 rgb(17 21 79 / 13%);
   }
 }
 
@@ -619,11 +702,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .movement-demo .movement-gesture-symbol {
+  .movement-demo :is(.movement-gesture-icon, .movement-gesture-symbol) {
     animation: none;
   }
 }
 
-:root[data-reduced-motion='true'] .movement-demo .movement-gesture-symbol {
+:root[data-reduced-motion='true']
+  .movement-demo
+  :is(.movement-gesture-icon, .movement-gesture-symbol) {
   animation: none;
 }
