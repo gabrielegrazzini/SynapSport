@@ -1,0 +1,131 @@
+.aq-arrivo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-color: #0b1446;
+  background-size: cover;
+  background-position: center;
+  color: #fff;
+  text-align: center;
+  animation: aq-arrivo-entra 500ms ease-out;
+}
+.aq-arrivo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 30%, rgb(7 11 46 / 55%) 100%);
+}
+.aq-stelle {
+  position: absolute;
+  inset: -50%;
+  background-image:
+    radial-gradient(2px 2px at 20% 30%, #fff, transparent),
+    radial-gradient(2px 2px at 70% 20%, #9ff2ff, transparent),
+    radial-gradient(1.5px 1.5px at 40% 80%, #fff, transparent),
+    radial-gradient(2px 2px at 85% 65%, #ffd38a, transparent),
+    radial-gradient(1.5px 1.5px at 10% 60%, #fff, transparent),
+    radial-gradient(1px 1px at 55% 45%, #fff, transparent);
+  background-size: 320px 320px;
+  animation: aq-stelle 60s linear infinite;
+  opacity: 0.8;
+}
+.aq-stelle.lente {
+  background-size: 520px 520px;
+  animation-duration: 120s;
+  opacity: 0.5;
+}
+.aq-indietro {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 2px solid #18c7e0;
+  border-radius: 999px;
+  background: rgb(11 20 70 / 72%);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.aq-indietro:hover {
+  background: #18c7e0;
+  color: #0b1446;
+}
+.aq-centro {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 90vw);
+  padding: 36px 32px 40px;
+  border: 3px solid #18c7e0;
+  border-radius: 34px;
+  background: linear-gradient(180deg, rgb(13 20 78 / 78%), rgb(25 16 72 / 78%));
+  box-shadow:
+    0 0 34px rgb(24 199 224 / 45%),
+    inset 0 0 40px rgb(24 199 224 / 12%);
+  backdrop-filter: blur(6px);
+}
+.aq-arrivo-razzo {
+  width: min(260px, 45%);
+  margin: -110px auto 0;
+  display: block;
+  filter: drop-shadow(0 10px 18px rgb(0 0 0 / 40%));
+  animation: aq-razzo 3.2s ease-in-out infinite;
+}
+.aq-arrivo-logo {
+  width: min(460px, 80%);
+  display: block;
+  margin: 4px auto 10px;
+  filter: drop-shadow(0 6px 18px rgb(24 199 224 / 40%));
+}
+.aq-centro h1 {
+  margin: 0;
+  font-size: clamp(32px, 5vw, 56px);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: #ffd23f;
+  text-shadow: 0 0 18px rgb(255 154 60 / 60%);
+  animation: aq-pulsa 2.4s ease-in-out infinite;
+}
+.aq-centro p {
+  margin: 10px auto 0;
+  max-width: 520px;
+  font-size: clamp(16px, 2vw, 20px);
+  font-weight: 700;
+  color: #e6f7ff;
+}
+@keyframes aq-arrivo-entra {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aq-stelle {
+  to {
+    transform: translate(160px, 80px);
+  }
+}
+@keyframes aq-razzo {
+  50% {
+    transform: translateY(-14px) rotate(-3deg);
+  }
+}
+@keyframes aq-pulsa {
+  50% {
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-arrivo,
+  .aq-stelle,
+  .aq-arrivo-razzo,
+  .aq-centro h1 {
+    animation: none;
+  }
+}

@@ -34,6 +34,11 @@ import type { UpdateData } from './ui/ProfilesPage';
 import { SettingsPage } from './ui/SettingsPage';
 import { SplashScreen } from './ui/SplashScreen';
 import { Logo, Modal } from './ui/shared';
+import { AstroQuestInArrivo } from './ui/AstroQuestInArrivo';
+
+// Finché AstroQuest è in preparazione, Gioca mostra la schermata «Gioco in arrivo».
+// Con false si torna alla preparazione della partita.
+const GIOCO_IN_ARRIVO: boolean = true;
 
 type View = 'home' | 'quiz' | 'play' | 'settings' | 'movement';
 const MOVEMENT_HASH = '#movimento';
@@ -119,6 +124,8 @@ export default function App() {
   const [calibrationId, setCalibrationId] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
   const [reset, setReset] = useState(false);
+  // Gioca e «Avvia una partita» aprono la schermata di AstroQuest in arrivo.
+  const [astroquest, setAstroquest] = useState(false);
   const [pendingStart, setPendingStart] = useState<{
     teams: Team[];
     questions: Question[];
@@ -256,6 +263,11 @@ export default function App() {
     );
   }, [activeProfile.preferences.reducedMotion]);
   const navigate = (next: View) => {
+    if (GIOCO_IN_ARRIVO && next === 'play') {
+      setMobileNav(false);
+      setAstroquest(true);
+      return;
+    }
     if (next === 'movement') {
       openMovement();
       return;
@@ -679,6 +691,7 @@ export default function App() {
           </div>
         </Modal>
       )}
+      {astroquest && <AstroQuestInArrivo onClose={() => setAstroquest(false)} />}
       {showSplash && (
         <SplashScreen
           reducedMotion={activeProfile.preferences.reducedMotion}
