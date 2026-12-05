@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, BookOpen, GraduationCap, Play, Users, Waves } from 'lucide-react';
+import { Activity, BookOpen, GraduationCap, Play, Waves } from 'lucide-react';
 import type { LocalData } from '../core/types';
 import { playableQuestions } from '../modules/quiz/quiz';
 
@@ -35,13 +35,6 @@ export function HomePage({
       title: 'Materiali',
       detail: `${ready} ${ready === 1 ? 'argomento pronto' : 'argomenti pronti'}`,
       onClick: onMaterials,
-    },
-    {
-      icon: Users,
-      tone: 'pink',
-      title: 'Profili',
-      detail: `${data.profiles.length} ${data.profiles.length === 1 ? 'profilo' : 'profili'}`,
-      onClick: onSettings,
     },
     {
       icon: Waves,

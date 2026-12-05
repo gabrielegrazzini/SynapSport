@@ -9,3 +9,6 @@ playwright-report/
 !.env.example
 *.log
 *.tsbuildinfo
+
+# Originali pesanti di AstroQuest (le versioni leggere sono in public/astroquest)
+/astroquest/
